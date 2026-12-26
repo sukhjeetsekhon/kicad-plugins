@@ -1,0 +1,40 @@
+{
+  "$schema": "https://go.kicad.org/pcm/schemas/v1",
+  "name": "KiCad Toolkit",
+  "description": "Extensible floating multi-tool palette for KiCad (Align & Distribute, Rotate In-Place, and more).",
+  "description_full": "An extensible, always-on-top floating multi-tool palette for KiCad 9+ / 10 built on the official KiCad IPC API (kicad-python) and wxPython.\n\nIncludes:\n- Align & Space: horizontally/vertically align and evenly space selected footprints with selectable anchor (Start, Center, End), bounding-box edge-to-edge or origin pitch modes, and mm/mil/in units.\n- Rotate In-Place: rotate multiple selected footprints about their own bounding-box center or origin without moving the group, with quick -90/180/+90 buttons and custom relative/absolute angles.",
+  "identifier": "com.github.sukhjeetsekhon.kicad-toolkit",
+  "type": "plugin",
+  "author": {
+    "name": "sukhjeetsekhon",
+    "contact": {
+      "web": "https://github.com/sukhjeetsekhon/kicad-plugins"
+    }
+  },
+  "maintainer": {
+    "name": "sukhjeetsekhon",
+    "contact": {
+      "web": "https://github.com/sukhjeetsekhon/kicad-plugins"
+    }
+  },
+  "license": "MIT",
+  "resources": {
+    "homepage": "https://github.com/sukhjeetsekhon/kicad-plugins"
+  },
+  "tags": [
+    "pcb",
+    "layout",
+    "align",
+    "distribute",
+    "rotate",
+    "ipc"
+  ],
+  "versions": [
+    {
+      "version": "0.1.0",
+      "status": "stable",
+      "kicad_version": "9.0",
+      "runtime": "ipc"
+    }
+  ]
+}

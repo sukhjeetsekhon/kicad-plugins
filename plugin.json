@@ -1,6 +1,6 @@
 {
   "$schema": "https://go.kicad.org/api/schemas/v1",
-  "identifier": "com.github.kicad-toolkit",
+  "identifier": "com.github.sukhjeetsekhon.kicad-toolkit",
   "name": "KiCad Toolkit",
   "description": "Extensible floating multi-tool palette for KiCad (Align & Distribute, Rotate In-Place, and more).",
   "runtime": {

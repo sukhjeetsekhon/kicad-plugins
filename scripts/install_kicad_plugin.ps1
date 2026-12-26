@@ -7,7 +7,7 @@ $ErrorActionPreference = "Stop"
 
 $RepoRoot = Resolve-Path (Join-Path $PSScriptRoot "..")
 $PluginsDir = Join-Path $env:USERPROFILE "Documents\KiCad\$KiCadVersion\3rdparty\plugins"
-$TargetDir = Join-Path $PluginsDir "com_github_kicad-toolkit"
+$TargetDir = Join-Path $PluginsDir "com_github_sukhjeetsekhon_kicad-toolkit"
 
 if (-not (Test-Path $PluginsDir)) {
     New-Item -ItemType Directory -Path $PluginsDir -Force | Out-Null
