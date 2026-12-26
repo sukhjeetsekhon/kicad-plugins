@@ -59,6 +59,11 @@ This file documents known bugs, environment quirks, and gotchas encountered whil
 - **Symptom**: KiCad PCM says `At /resources, value: {"homepage": ...} required property 'url' not found in object`.
 - **Fix**: In `metadata.json`, `resources` holds `{"homepage": "..."}`. In `repository.json`, `resources` is a downloadable archive object requiring `url`/`sha256`/`update_time_utc`/`update_timestamp`. Omit `resources` from `repository.json` when no resource archive is published (enforced in `scripts/generate_pcm_repo.py` and `tests/test_packaging.py`).
 
+## 14. IPC plugin installed & enabled in `pcbnew.json`, but missing toolbar icon
+- **Symptom**: Plugin appears in PCM and `pcbnew.json` (`"plugins.actions": [{"...open-palette": true}]`), yet isn't visible alongside the top-right toolbar icons.
+- **Fix**: Include explicit 24×24 PNG icons via `"icons-light"` and `"icons-dark"` in `plugin.json` (and bundle `resources/` in `build_package.py`). Also verify **Tools → External Plugins** and **Preferences → PCB Editor → Action Plugins / Customize Toolbars** — after installing or updating via PCM, restart the PCB Editor. On Windows with OneDrive, KiCad's real PCM plugins directory is `[Environment]::GetFolderPath('MyDocuments')\KiCad\10.0\3rdparty\plugins`, not necessarily `%USERPROFILE%\Documents`.
+
+
 
 
 
