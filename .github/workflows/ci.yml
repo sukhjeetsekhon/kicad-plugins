@@ -57,11 +57,17 @@ jobs:
       - name: Build KiCad Toolkit zip
         run: python scripts/build_package.py
 
+      - name: Generate KiCad PCM repository metadata
+        run: python scripts/generate_pcm_repo.py
+
       - name: Upload plugin package artifact
         uses: actions/upload-artifact@v4
         with:
           name: kicad-toolkit-plugin
-          path: dist/*.zip
+          path: |
+            dist/*.zip
+            dist/packages.json
+            dist/repository.json
           if-no-files-found: error
 
   release:
@@ -80,5 +86,8 @@ jobs:
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          files: dist/*.zip
+          files: |
+            dist/*.zip
+            dist/packages.json
+            dist/repository.json
           generate_release_notes: true
