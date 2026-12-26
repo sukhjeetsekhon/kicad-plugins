@@ -24,6 +24,15 @@ An extensible, always-on-top floating multi-tool palette for **KiCad 9+ / 10** b
   - `Footprint origin (Pin 1 / anchor)`
 - **Controls**: Quick relative buttons (`-90° CW`, `180°`, `+90° CCW`) plus a custom degree input with **Relative / Absolute** mode.
 
+### 3. Pin Labels (`Pin Labels` tab)
+- Select a **1-row or 2-row header** footprint and click **Load Selected Header**.
+- Automatically populates an editable pin table from each pad's net name (with toggles to strip hierarchical `/` prefixes and skip unconnected/NC nets).
+- **2-row headers** automatically place labels outward from each row so text never overlaps between rows.
+- **Layer selector**: `Auto (match side)`, `Front (F.SilkS)`, `Back (B.SilkS)` (mirrored), or `Both sides`.
+- **Orientation**: `Auto (perpendicular)` (outward-readable, centered directly on each pad) or manual `0°`, `90°`, `-90°`, `180°`.
+- **Style**: Configurable offset from pad edge, text height, and stroke thickness (mm).
+- **Clean re-runs**: Optional `Replace existing labels for this header` checkbox uses a per-header PCB group so tweaking offsets/text replaces only generated labels in a single undoable commit.
+
 ### Schematic Editor Status
 Tool math is decoupled behind an `EditorAdapter` protocol (`PcbIpcAdapter` today, `SchematicAdapterStub` placeholder ready for when KiCad's IPC API covers `eeschema` or a `.kicad_sch` adapter is added).
 

@@ -11,11 +11,13 @@ src/kicad_toolkit/
 │   └── adapters.py          # EditorAdapter protocol, PcbIpcAdapter, SchematicAdapterStub
 ├── tools/
 │   ├── align_distribute.py  # Tool 1: Align & Distribute (pure functions)
-│   └── rotate_in_place.py   # Tool 2: Rotate In-Place (pure functions)
+│   ├── rotate_in_place.py   # Tool 2: Rotate In-Place (pure functions)
+│   └── header_labels.py     # Tool 3: Header Pin Silkscreen Labeler (pure functions)
 └── gui/
     ├── main_window.py       # Always-on-top tabbed/sidebar palette
     ├── align_panel.py       # UI for Tool 1
-    └── rotate_panel.py      # UI for Tool 2
+    ├── rotate_panel.py      # UI for Tool 2
+    └── header_labels_panel.py # UI for Tool 3
 ```
 
 ## Design Principles

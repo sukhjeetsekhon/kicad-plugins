@@ -51,5 +51,10 @@ This file documents known bugs, environment quirks, and gotchas encountered whil
 - **Symptom**: KiCad Plugin and Content Manager says `"The archive does not contain a valid metadata.json file"`.
 - **Fix**: A PCM `.zip` must place `metadata.json` (with `"$schema": "https://go.kicad.org/pcm/schemas/v1"` and `"runtime": "ipc"` in `versions`) at the **root** of the archive, and put `plugin.json`, `requirements.txt`, and `src/` under `plugins/`. This is now enforced by `scripts/build_package.py` and `tests/test_packaging.py`.
 
+## 12. Calling `wx.grid.Grid` values before saving active editor
+- **Symptom**: Editing a pin label cell and immediately clicking **Generate Silkscreen Labels** uses the old text.
+- **Fix**: Always call `self.grid.SaveEditControlValue()` before reading cell values from a `wx.grid.Grid`.
+
+
 
 
