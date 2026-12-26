@@ -7,6 +7,17 @@ from .align_distribute import (
     compute_align_and_distribute,
     compute_distribute,
 )
+from .header_labels import (
+    LabelLayerMode,
+    LabelOrientationMode,
+    LabelSide,
+    compute_header_labels,
+    default_labels_for_header,
+    is_unconnected_net,
+    label_group_name,
+    resolve_layers,
+    strip_net_prefix,
+)
 from .rotate_in_place import (
     AngleMode,
     PivotMode,
@@ -17,11 +28,20 @@ from .rotate_in_place import (
 __all__ = [
     "AngleMode",
     "Axis",
+    "LabelLayerMode",
+    "LabelOrientationMode",
+    "LabelSide",
     "PivotMode",
     "ReferenceMode",
     "compute_align",
     "compute_align_and_distribute",
     "compute_distribute",
+    "compute_header_labels",
     "compute_rotate_in_place",
+    "default_labels_for_header",
+    "is_unconnected_net",
+    "label_group_name",
     "normalize_angle_deg",
+    "resolve_layers",
+    "strip_net_prefix",
 ]
