@@ -63,6 +63,11 @@ This file documents known bugs, environment quirks, and gotchas encountered whil
 - **Symptom**: Plugin appears in PCM and `pcbnew.json` (`"plugins.actions": [{"...open-palette": true}]`), yet isn't visible alongside the top-right toolbar icons.
 - **Fix**: Include explicit 24×24 PNG icons via `"icons-light"` and `"icons-dark"` in `plugin.json` (and bundle `resources/` in `build_package.py`). Also verify **Tools → External Plugins** and **Preferences → PCB Editor → Action Plugins / Customize Toolbars** — after installing or updating via PCM, restart the PCB Editor. On Windows with OneDrive, KiCad's real PCM plugins directory is `[Environment]::GetFolderPath('MyDocuments')\KiCad\10.0\3rdparty\plugins`, not necessarily `%USERPROFILE%\Documents`.
 
+## 15. `kipy` 0.9.x: `BoardText.attributes.angle` vs `FootprintInstance.orientation` and `Group.items`
+- **Symptom**: Clicking **Generate Silkscreen Labels** fails/hangs with `TypeError: must be real number, not Angle` when setting `bt.attributes.angle = Angle.from_degrees(...)`, and `Group` has no `.add_item()` method.
+- **Fix**: Use `attrs.angle = float(spec.orientation_deg)` for `BoardText` (whereas `FootprintInstance.orientation` still takes `Angle.from_degrees(...)`), assign `group.items = list(items)` instead of `group.add_item()`, and catch `Exception` in GUI button handlers so unexpected IPC errors report cleanly instead of stalling the UI.
+
+
 
 
 
