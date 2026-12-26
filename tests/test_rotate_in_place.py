@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import pytest
 
+from conftest import make_item
 from kicad_toolkit.core.units import Unit, from_nm
 from kicad_toolkit.tools.rotate_in_place import (
     AngleMode,
@@ -11,8 +12,6 @@ from kicad_toolkit.tools.rotate_in_place import (
     compute_rotate_in_place,
     normalize_angle_deg,
 )
-
-from conftest import make_item
 
 
 @pytest.mark.parametrize(

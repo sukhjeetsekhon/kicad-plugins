@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from conftest import make_item
 from kicad_toolkit.core.models import Anchor
 from kicad_toolkit.core.units import Unit, from_nm, to_nm
 from kicad_toolkit.tools.align_distribute import (
@@ -11,8 +12,6 @@ from kicad_toolkit.tools.align_distribute import (
     compute_align_and_distribute,
     compute_distribute,
 )
-
-from conftest import make_item
 
 
 def test_align_horizontal_center_bbox(three_leds) -> None:
@@ -74,7 +73,11 @@ def test_distribute_horizontal_bbox_gap_center_anchor() -> None:
     # Total span = 2 + 2 + 4 + 2 + 2 = 12mm -> centered around 18mm => [12, 24]
     # Item 1: [12, 14] (c=13), Item 2: [16, 20] (c=18), Item 3: [22, 24] (c=23)
     res = compute_distribute(
-        items, axis=Axis.HORIZONTAL, spacing_nm=gap, anchor=Anchor.CENTER, ref_mode=ReferenceMode.BBOX
+        items,
+        axis=Axis.HORIZONTAL,
+        spacing_nm=gap,
+        anchor=Anchor.CENTER,
+        ref_mode=ReferenceMode.BBOX,
     )
     assert [from_nm(t.new_position.x, Unit.MM) for t in res] == [13.0, 18.0, 23.0]
 
@@ -87,7 +90,11 @@ def test_distribute_horizontal_start_and_end_anchors() -> None:
     ]
     gap = to_nm(1.0, Unit.MM)
     start_res = compute_distribute(
-        items, axis=Axis.HORIZONTAL, spacing_nm=gap, anchor=Anchor.START, ref_mode=ReferenceMode.BBOX
+        items,
+        axis=Axis.HORIZONTAL,
+        spacing_nm=gap,
+        anchor=Anchor.START,
+        ref_mode=ReferenceMode.BBOX,
     )
     # Left edge fixed at 9 -> [9,11](10), [12,14](13), [15,17](16)
     assert [from_nm(t.new_position.x, Unit.MM) for t in start_res] == [10.0, 13.0, 16.0]

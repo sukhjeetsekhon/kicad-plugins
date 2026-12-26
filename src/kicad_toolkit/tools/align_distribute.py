@@ -45,7 +45,12 @@ def _item_center(item: ItemSnapshot, axis: Axis, ref_mode: ReferenceMode) -> int
     return round((start + end) / 2)
 
 
-def _align_target(items: Sequence[ItemSnapshot], axis: Axis, anchor: Anchor, ref_mode: ReferenceMode) -> int:
+def _align_target(
+    items: Sequence[ItemSnapshot],
+    axis: Axis,
+    anchor: Anchor,
+    ref_mode: ReferenceMode,
+) -> int:
     """Compute the fixed coordinate on the perpendicular axis for alignment."""
     spans = [_item_span(item, axis, ref_mode) for item in items]
     if anchor is Anchor.START:
