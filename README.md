@@ -55,11 +55,25 @@ From the repo root in PowerShell:
 .\scripts\install_kicad_plugin.ps1 -KiCadVersion 9.0 -Copy
 ```
 
-### 3. Install from a packaged `.zip` (Plugin and Content Manager)
-Run `py scripts/build_package.py` (or download `kicad-toolkit-plugin` from GitHub Actions artifacts / Releases). The `.zip` follows KiCad's PCM v1 layout (`metadata.json` at root + `plugins/` directory with `runtime: "ipc"`), so you can install it directly in KiCad:
+### 3. Install & Auto-Update via KiCad Plugin and Content Manager (Recommended)
+Add this repository **once** inside KiCad so new releases appear directly in PCM:
 1. Open **Plugin and Content Manager** from KiCad's main window.
-2. Click **Install from File...** and select `kicad-toolkit-0.1.0.zip`.
-3. Confirm installation and click **Apply Pending Changes**.
+2. Click **Manage** → **Add Repository** and paste:
+   ```text
+   https://github.com/sukhjeetsekhon/kicad-plugins/releases/latest/download/repository.json
+   ```
+3. Switch to the **KiCad Toolkit Repository** dropdown, install **KiCad Toolkit**, and click **Apply Pending Changes**.
+4. Whenever a new `vX.Y.Z` release is published, click **Updates** in PCM to upgrade with one click — no manual zip downloads needed.
+
+*(Alternatively, download `kicad-toolkit-<version>.zip` from GitHub Releases and use **Install from File...** in PCM.)*
+
+## Versioning Convention (SemVer)
+This project follows **Semantic Versioning** (`MAJOR.MINOR.PATCH`), kept in sync across `src/kicad_toolkit/__init__.py`, `pyproject.toml`, and `metadata.json` (enforced by `tests/test_packaging.py`):
+- **PATCH** (`0.2.x`) — bug fixes, lint/packaging fixes, small tweaks
+- **MINOR** (`0.x.0`) — new tool or significant backwards-compatible feature (e.g., `0.2.0` added Header Pin Silkscreen Labeler)
+- **MAJOR** (`x.0.0`) — breaking architecture/API changes or major milestone release
+
+Each release tag `vX.Y.Z` triggers GitHub Actions to build the PCM `.zip`, generate `packages.json` and `repository.json` with exact SHA-256 checksums, and publish them to the GitHub Release.
 
 ### 4. Launch in KiCad
 Open a PCB in the **PCB Editor** and click the **KiCad Toolkit** button on the toolbar.
