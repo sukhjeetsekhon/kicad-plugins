@@ -324,7 +324,7 @@ class PcbIpcAdapter:
 
         board = self._get_board()
         from kipy.board_types import BoardText
-        from kipy.geometry import Angle, Vector2
+        from kipy.geometry import Vector2
         from kipy.proto.board.board_types_pb2 import BoardLayer
         from kipy.proto.common.types import HorizontalAlignment, VerticalAlignment
 
@@ -345,7 +345,8 @@ class PcbIpcAdapter:
             bt.position = Vector2.from_xy(spec.position.x, spec.position.y)
             bt.layer = layer_map[spec.layer]
             attrs = bt.attributes
-            attrs.angle = Angle.from_degrees(spec.orientation_deg)
+            # kipy 0.9.x expects a float (degrees) for TextAttributes.angle, not Angle.
+            attrs.angle = float(spec.orientation_deg)
             attrs.size = Vector2.from_xy(spec.height_nm, spec.height_nm)
             attrs.stroke_width = spec.thickness_nm
             attrs.horizontal_alignment = justify_map[spec.justify]
@@ -376,11 +377,16 @@ class PcbIpcAdapter:
         for group in groups:
             if getattr(group, "name", None) == group_name:
                 try:
-                    members = list(group.items)
-                    if members:
-                        board.remove_items(members)
+                    raw_ids = list(getattr(getattr(group, "proto", None), "items", []))
+                    if raw_ids:
+                        board.remove_items_by_id(raw_ids)
                 except Exception:
-                    pass
+                    try:
+                        members = list(group.items)
+                        if members:
+                            board.remove_items(members)
+                    except Exception:
+                        pass
                 try:
                     board.remove_items([group])
                 except Exception:
@@ -393,8 +399,8 @@ class PcbIpcAdapter:
 
             group = Group()
             group.name = group_name
-            for item in items:
-                group.add_item(item)
+            # kipy 0.9.x uses the `group.items` property setter (no add_item() method).
+            group.items = list(items)
             board.create_items([group])
         except Exception:
             # Older kipy builds may not expose Group; labels are still created cleanly.

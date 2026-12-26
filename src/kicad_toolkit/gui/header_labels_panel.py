@@ -242,6 +242,8 @@ class HeaderLabelsPanel(wx.Panel):
         )
         desc = f"KiCad Toolkit: Label pins for {self._current_header.reference}"
         try:
+            self._set_status(f"Creating {len(specs)} label(s)...")
+            wx.SafeYield()
             count = self._get_adapter().create_board_texts(
                 specs,
                 description=desc,
@@ -250,6 +252,6 @@ class HeaderLabelsPanel(wx.Panel):
             self._set_status(
                 f"Created {count} label(s) for {self._current_header.reference}."
             )
-        except AdapterError as exc:
-            self._set_status(str(exc))
+        except Exception as exc:
+            self._set_status(f"Error: {exc}")
             wx.MessageBox(str(exc), "KiCad Toolkit", style=wx.ICON_WARNING, parent=self)
