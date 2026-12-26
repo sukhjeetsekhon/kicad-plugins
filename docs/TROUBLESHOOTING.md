@@ -38,3 +38,8 @@ This file documents known bugs, environment quirks, and gotchas encountered whil
 ## 8. Always-on-top wxPython window on Windows
 - **Symptom**: Calling `wx.STAY_ON_TOP` can hide modal error dialogs behind the palette if parents aren't set properly.
 - **Fix**: Always pass `parent=self` to `wx.MessageBox` / dialogs inside the palette.
+
+## 9. Relative imports in `tests/` fail under pytest
+- **Symptom**: `ImportError: attempted relative import with no known parent package` when importing `from .conftest import ...`.
+- **Fix**: Keep `tests/` without `__init__.py` and use flat imports (`from conftest import make_item`).
+

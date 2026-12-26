@@ -1,2 +1,72 @@
-# kicad-plugins
-A custom kicad plugin with multiple useful tools for circuit schematic and PCB layout design
+# KiCad Toolkit
+
+An extensible, always-on-top floating multi-tool palette for **KiCad 9+ / 10** built on the official **KiCad IPC API (`kicad-python` / `kipy`)** and **wxPython**.
+
+## Features
+
+### 1. Align & Space (`Align & Space` tab)
+- Align selected footprints into a **horizontal row** or **vertical column**.
+- Evenly **space / distribute** footprints along X or Y by a user-entered distance/gap, preserving existing left-to-right / top-to-bottom order.
+- **Anchor selector**:
+  - `Center of selection` (expands/contracts symmetrically around the group center)
+  - `Start (Leftmost / Topmost)`
+  - `End (Rightmost / Bottommost)`
+- **Measure by toggle**:
+  - `Bounding box (edge-to-edge)` (default — avoids overlaps for mixed-size parts)
+  - `Footprint origin (center-to-center)` (uniform pitch like `2.54 mm`)
+- **Units**: `mm` (default), `mil`, or `in`.
+- **Single-step Undo**: Every action commits atomically so `Ctrl+Z` reverts all moved footprints at once.
+
+### 2. Rotate In-Place (`Rotate In-Place` tab)
+- Select multiple footprints (e.g., a row of LEDs) and rotate **each footprint about its own pivot** without changing the group's order or position.
+- **Pivot toggle**:
+  - `Bounding box center (visual)` (default — keeps asymmetric footprints centered visually)
+  - `Footprint origin (Pin 1 / anchor)`
+- **Controls**: Quick relative buttons (`-90° CW`, `180°`, `+90° CCW`) plus a custom degree input with **Relative / Absolute** mode.
+
+### Schematic Editor Status
+Tool math is decoupled behind an `EditorAdapter` protocol (`PcbIpcAdapter` today, `SchematicAdapterStub` placeholder ready for when KiCad's IPC API covers `eeschema` or a `.kicad_sch` adapter is added).
+
+## Installation (KiCad 9+ / 10)
+
+### 1. Enable the KiCad IPC API
+1. Open KiCad.
+2. Go to **Preferences → Plugins**.
+3. Check **Enable KiCad API**.
+4. Restart KiCad if prompted.
+
+### 2. Install the plugin (Windows dev helper)
+From the repo root in PowerShell:
+
+```powershell
+# Creates a directory junction into KiCad 10.0's plugins folder (instant updates on edit):
+.\scripts\install_kicad_plugin.ps1
+
+# Or pass a different KiCad version or copy files instead of linking:
+.\scripts\install_kicad_plugin.ps1 -KiCadVersion 9.0 -Copy
+```
+
+### 3. Install from a packaged `.zip`
+Run `py scripts/build_package.py` (or download `kicad-toolkit-plugin` from GitHub Actions artifacts / Releases) and extract into:
+- **Windows**: `%USERPROFILE%\Documents\KiCad\10.0\3rdparty\plugins\com_github_kicad-toolkit\`
+- **Linux**: `~/.local/share/kicad/10.0/3rdparty/plugins/com_github_kicad-toolkit/`
+
+### 4. Launch in KiCad
+Open a PCB in the **PCB Editor** and click the **KiCad Toolkit** button on the toolbar.
+
+## Running Tests & Packaging Locally
+
+```powershell
+# Run unit tests (no live KiCad required)
+pytest -v
+
+# Build distributable plugin zip into dist/
+py scripts/build_package.py
+```
+
+## Documentation
+- [Architecture](docs/ARCHITECTURE.md)
+- [Troubleshooting & Common Gotchas](docs/TROUBLESHOOTING.md)
+
+## CI/CD
+GitHub Actions (`.github/workflows/ci.yml`) runs `ruff check` and `pytest` on both **Ubuntu** and **Windows** (`fail-fast: false`). The `package` job runs with `if: ${{ !cancelled() }}` so the plugin `.zip` artifact still builds and publishes even if one OS test job fails. Pushing a `v*` tag automatically creates a GitHub Release with the packaged `.zip`.
