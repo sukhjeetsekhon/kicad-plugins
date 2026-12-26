@@ -55,6 +55,11 @@ This file documents known bugs, environment quirks, and gotchas encountered whil
 - **Symptom**: Editing a pin label cell and immediately clicking **Generate Silkscreen Labels** uses the old text.
 - **Fix**: Always call `self.grid.SaveEditControlValue()` before reading cell values from a `wx.grid.Grid`.
 
+## 13. PCM `repository.json` rejects `"resources": {"homepage": ...}`
+- **Symptom**: KiCad PCM says `At /resources, value: {"homepage": ...} required property 'url' not found in object`.
+- **Fix**: In `metadata.json`, `resources` holds `{"homepage": "..."}`. In `repository.json`, `resources` is a downloadable archive object requiring `url`/`sha256`/`update_time_utc`/`update_timestamp`. Omit `resources` from `repository.json` when no resource archive is published (enforced in `scripts/generate_pcm_repo.py` and `tests/test_packaging.py`).
+
+
 
 
 
