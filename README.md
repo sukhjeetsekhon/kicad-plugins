@@ -46,10 +46,11 @@ From the repo root in PowerShell:
 .\scripts\install_kicad_plugin.ps1 -KiCadVersion 9.0 -Copy
 ```
 
-### 3. Install from a packaged `.zip`
-Run `py scripts/build_package.py` (or download `kicad-toolkit-plugin` from GitHub Actions artifacts / Releases) and extract into:
-- **Windows**: `%USERPROFILE%\Documents\KiCad\10.0\3rdparty\plugins\com_github_kicad-toolkit\`
-- **Linux**: `~/.local/share/kicad/10.0/3rdparty/plugins/com_github_kicad-toolkit/`
+### 3. Install from a packaged `.zip` (Plugin and Content Manager)
+Run `py scripts/build_package.py` (or download `kicad-toolkit-plugin` from GitHub Actions artifacts / Releases). The `.zip` follows KiCad's PCM v1 layout (`metadata.json` at root + `plugins/` directory with `runtime: "ipc"`), so you can install it directly in KiCad:
+1. Open **Plugin and Content Manager** from KiCad's main window.
+2. Click **Install from File...** and select `kicad-toolkit-0.1.0.zip`.
+3. Confirm installation and click **Apply Pending Changes**.
 
 ### 4. Launch in KiCad
 Open a PCB in the **PCB Editor** and click the **KiCad Toolkit** button on the toolbar.

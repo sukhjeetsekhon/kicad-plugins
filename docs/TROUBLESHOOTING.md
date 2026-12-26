@@ -47,4 +47,9 @@ This file documents known bugs, environment quirks, and gotchas encountered whil
 - **Symptom**: CI fails in `ruff check` with `I001` if `from conftest import ...` is grouped with third-party imports like `pytest` or separated from `kicad_toolkit`.
 - **Fix**: Because `pyproject.toml` sets `src = ["src", "tests"]`, `conftest` belongs alphabetically in the first-party block right alongside `kicad_toolkit`. Always run `ruff check src tests scripts` (and `ruff check --fix`) locally before committing.
 
+## 11. PCM "Install from File..." rejects zip without `metadata.json`
+- **Symptom**: KiCad Plugin and Content Manager says `"The archive does not contain a valid metadata.json file"`.
+- **Fix**: A PCM `.zip` must place `metadata.json` (with `"$schema": "https://go.kicad.org/pcm/schemas/v1"` and `"runtime": "ipc"` in `versions`) at the **root** of the archive, and put `plugin.json`, `requirements.txt`, and `src/` under `plugins/`. This is now enforced by `scripts/build_package.py` and `tests/test_packaging.py`.
+
+
 
