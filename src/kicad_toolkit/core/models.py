@@ -80,3 +80,54 @@ class ItemTransform:
     item_id: str
     new_position: Vec2
     new_orientation_deg: float
+
+
+class SilkLayer(str, Enum):
+    """Target silkscreen layer for generated board text."""
+
+    F_SILKS = "F.SilkS"
+    B_SILKS = "B.SilkS"
+
+
+class TextJustify(str, Enum):
+    """Horizontal justification relative to the text anchor point."""
+
+    LEFT = "left"
+    CENTER = "center"
+    RIGHT = "right"
+
+
+@dataclass(frozen=True)
+class PadSnapshot:
+    """Immutable snapshot of a footprint pad used for header pin labeling."""
+
+    number: str
+    position: Vec2
+    size_x: int
+    size_y: int
+    net_name: str = ""
+
+
+@dataclass(frozen=True)
+class HeaderSnapshot:
+    """Immutable snapshot of a selected header footprint and its pads."""
+
+    item_id: str
+    reference: str
+    is_bottom_side: bool
+    orientation_deg: float
+    pads: tuple[PadSnapshot, ...]
+
+
+@dataclass(frozen=True)
+class BoardTextSpec:
+    """Specification for a silkscreen text label to create on the PCB."""
+
+    text: str
+    position: Vec2
+    layer: SilkLayer
+    orientation_deg: float
+    height_nm: int
+    thickness_nm: int
+    justify: TextJustify = TextJustify.LEFT
+    mirrored: bool = False
