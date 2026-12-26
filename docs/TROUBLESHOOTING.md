@@ -1,0 +1,40 @@
+# Troubleshooting & Common Gotchas
+
+This file documents known bugs, environment quirks, and gotchas encountered while developing and running **KiCad Toolkit** so we don't repeat them.
+
+## 1. Windows bare `python` hits the Microsoft Store stub
+- **Symptom**: Running `python` in PowerShell prints a Microsoft Store prompt or fails silently.
+- **Fix**: Always use `py` (system Python launcher) or KiCad's bundled Python explicitly:
+  `"C:\Program Files\KiCad\10.0\bin\python.exe"`.
+
+## 2. KiCad IPC API (`kipy`) must be enabled in Preferences
+- **Symptom**: Plugin opens with "Could not connect to KiCad IPC API" or socket connection refused.
+- **Fix**: In KiCad, open **Preferences → Plugins** and check **Enable KiCad API**, then restart KiCad or reload plugins.
+
+## 3. `kipy` is not preinstalled in KiCad's base `site-packages`
+- **Symptom**: Importing `kipy` fails when running directly with KiCad's bundled `python.exe`.
+- **Fix**: KiCad's IPC plugin manager automatically creates a plugin-specific virtualenv from `requirements.txt` (`kicad-python>=0.2.0`). For local dev outside the plugin manager, install `kicad-python` into a venv or with KiCad's Python (`pip install kicad-python`).
+
+## 4. Coordinate system Y-axis points downward in KiCad PCB Editor
+- **Symptom**: Vertical alignment/distribution moves footprints upside down or sorts bottom-to-top instead of top-to-bottom.
+- **Fix**: In KiCad PCB coordinates (nanometers), `+X` is **right** and `+Y` is **down**.
+  - `Top` = minimum `Y` (`min_y`)
+  - `Bottom` = maximum `Y` (`max_y`)
+  - `Left` = minimum `X` (`min_x`)
+  - `Right` = maximum `X` (`max_x`)
+
+## 5. Rotation Pivot vs. Footprint Origin
+- **Symptom**: Rotating a footprint (especially connectors or asymmetric LEDs where Pin 1 is the origin) around its origin causes its visual center to swing off-axis.
+- **Fix**: **Rotate In-Place** defaults to **Bounding Box Center** pivot. When rotating around a custom pivot `P`, we compute the vector `v = origin - P`, rotate `v` by `delta_deg`, and place the new origin at `P + rotate(v, delta_deg)`.
+
+## 6. Multiple footprint moves must be wrapped in a single IPC commit
+- **Symptom**: Pressing `Ctrl+Z` after aligning 10 footprints only undoes 1 footprint at a time.
+- **Fix**: Wrap every tool execution in `board.begin_commit()` / `board.push_commit(commit, description)` (with `board.drop_commit(commit)` on error).
+
+## 7. Schematic Editor IPC API availability
+- **Symptom**: Plugin button only appears in the PCB Editor (`scopes: ["pcb"]`).
+- **Fix**: As of KiCad 9/10, the IPC API focuses primarily on the PCB Editor. Tool logic uses a decoupled `EditorAdapter` protocol so a Schematic adapter can be added without rewriting tool math.
+
+## 8. Always-on-top wxPython window on Windows
+- **Symptom**: Calling `wx.STAY_ON_TOP` can hide modal error dialogs behind the palette if parents aren't set properly.
+- **Fix**: Always pass `parent=self` to `wx.MessageBox` / dialogs inside the palette.
