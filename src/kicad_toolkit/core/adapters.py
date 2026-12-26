@@ -9,7 +9,17 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import Protocol
 
-from .models import BoundingBox, ItemSnapshot, ItemTransform, Vec2
+from .models import (
+    BoardTextSpec,
+    BoundingBox,
+    HeaderSnapshot,
+    ItemSnapshot,
+    ItemTransform,
+    PadSnapshot,
+    SilkLayer,
+    TextJustify,
+    Vec2,
+)
 
 
 class AdapterError(RuntimeError):
@@ -35,6 +45,23 @@ class EditorAdapter(Protocol):
         """
         ...
 
+    def get_selected_header(self) -> HeaderSnapshot | None:
+        """Return pad/net snapshot for the currently selected footprint, if any."""
+        ...
+
+    def create_board_texts(
+        self,
+        texts: Sequence[BoardTextSpec],
+        description: str,
+        replace_group_name: str | None = None,
+    ) -> int:
+        """Create silkscreen text items in a single undoable commit.
+
+        When `replace_group_name` is provided, previously created items in that
+        named PCB group are removed before adding the new labels.
+        """
+        ...
+
 
 class SchematicAdapterStub:
     """Placeholder adapter for future KiCad Schematic Editor support."""
@@ -50,6 +77,21 @@ class SchematicAdapterStub:
         )
 
     def apply_transforms(self, transforms: Sequence[ItemTransform], description: str) -> int:
+        raise AdapterError(
+            "Live Schematic Editor editing is not yet available via the KiCad IPC API."
+        )
+
+    def get_selected_header(self) -> HeaderSnapshot | None:
+        raise AdapterError(
+            "Live Schematic Editor editing is not yet available via the KiCad IPC API."
+        )
+
+    def create_board_texts(
+        self,
+        texts: Sequence[BoardTextSpec],
+        description: str,
+        replace_group_name: str | None = None,
+    ) -> int:
         raise AdapterError(
             "Live Schematic Editor editing is not yet available via the KiCad IPC API."
         )
@@ -200,3 +242,160 @@ class PcbIpcAdapter:
             raise AdapterError(f"Failed to apply PCB changes: {exc}") from exc
 
         return len(to_update)
+
+    def get_selected_header(self) -> HeaderSnapshot | None:
+        board = self._get_board()
+        from kipy.board_types import FootprintInstance
+
+        try:
+            selection = board.get_selection(types=[FootprintInstance])
+        except TypeError:
+            selection = [
+                item for item in board.get_selection() if isinstance(item, FootprintInstance)
+            ]
+
+        footprints = list(selection)
+        if not footprints:
+            return None
+
+        fp = footprints[0]
+        fp_id = str(fp.id.value)
+        angle = float(getattr(fp.orientation, "degrees", 0.0))
+        try:
+            ref = str(fp.reference_field.text.value)
+        except Exception:
+            ref = fp_id
+
+        layer_val = str(getattr(fp, "layer", ""))
+        is_bottom = "BL_B_" in layer_val or "B_Cu" in layer_val or "B.Cu" in layer_val
+
+        raw_pads = []
+        try:
+            definition = getattr(fp, "definition", None)
+            if definition is not None and hasattr(definition, "pads"):
+                raw_pads = list(definition.pads)
+            elif hasattr(fp, "pads"):
+                raw_pads = list(fp.pads)
+        except Exception:
+            raw_pads = []
+
+        pads: list[PadSnapshot] = []
+        for idx, pad in enumerate(raw_pads, start=1):
+            number = str(getattr(pad, "number", idx))
+            pos = Vec2(int(pad.position.x), int(pad.position.y))
+            size_x = 0
+            size_y = 0
+            padstack = getattr(pad, "padstack", None)
+            if padstack is not None:
+                copper_layers = getattr(padstack, "copper_layers", None)
+                if copper_layers:
+                    first_size = getattr(copper_layers[0], "size", None)
+                    if first_size is not None:
+                        size_x = int(first_size.x)
+                        size_y = int(first_size.y)
+            net_obj = getattr(pad, "net", None)
+            net_name = str(getattr(net_obj, "name", "") or "") if net_obj is not None else ""
+            pads.append(
+                PadSnapshot(
+                    number=number,
+                    position=pos,
+                    size_x=size_x,
+                    size_y=size_y,
+                    net_name=net_name,
+                )
+            )
+
+        return HeaderSnapshot(
+            item_id=fp_id,
+            reference=ref,
+            is_bottom_side=is_bottom,
+            orientation_deg=angle,
+            pads=tuple(pads),
+        )
+
+    def create_board_texts(
+        self,
+        texts: Sequence[BoardTextSpec],
+        description: str,
+        replace_group_name: str | None = None,
+    ) -> int:
+        if not texts:
+            return 0
+
+        board = self._get_board()
+        from kipy.board_types import BoardText
+        from kipy.geometry import Angle, Vector2
+        from kipy.proto.board.board_types_pb2 import BoardLayer
+        from kipy.proto.common.types import HorizontalAlignment, VerticalAlignment
+
+        justify_map = {
+            TextJustify.LEFT: HorizontalAlignment.HA_LEFT,
+            TextJustify.CENTER: HorizontalAlignment.HA_CENTER,
+            TextJustify.RIGHT: HorizontalAlignment.HA_RIGHT,
+        }
+        layer_map = {
+            SilkLayer.F_SILKS: BoardLayer.BL_F_SilkS,
+            SilkLayer.B_SILKS: BoardLayer.BL_B_SilkS,
+        }
+
+        items_to_create: list[BoardText] = []
+        for spec in texts:
+            bt = BoardText()
+            bt.value = spec.text
+            bt.position = Vector2.from_xy(spec.position.x, spec.position.y)
+            bt.layer = layer_map[spec.layer]
+            attrs = bt.attributes
+            attrs.angle = Angle.from_degrees(spec.orientation_deg)
+            attrs.size = Vector2.from_xy(spec.height_nm, spec.height_nm)
+            attrs.stroke_width = spec.thickness_nm
+            attrs.horizontal_alignment = justify_map[spec.justify]
+            attrs.vertical_alignment = VerticalAlignment.VA_CENTER
+            attrs.mirrored = spec.mirrored
+            items_to_create.append(bt)
+
+        commit = board.begin_commit()
+        try:
+            if replace_group_name:
+                self._remove_group_items(board, replace_group_name)
+            created = board.create_items(items_to_create)
+            if replace_group_name and created:
+                self._assign_group(board, replace_group_name, created)
+            board.push_commit(commit, description)
+        except Exception as exc:
+            board.drop_commit(commit)
+            raise AdapterError(f"Failed to create silkscreen labels: {exc}") from exc
+
+        return len(items_to_create)
+
+    @staticmethod
+    def _remove_group_items(board, group_name: str) -> None:
+        try:
+            groups = board.get_groups()
+        except Exception:
+            return
+        for group in groups:
+            if getattr(group, "name", None) == group_name:
+                try:
+                    members = list(group.items)
+                    if members:
+                        board.remove_items(members)
+                except Exception:
+                    pass
+                try:
+                    board.remove_items([group])
+                except Exception:
+                    pass
+
+    @staticmethod
+    def _assign_group(board, group_name: str, items) -> None:
+        try:
+            from kipy.board_types import Group
+
+            group = Group()
+            group.name = group_name
+            for item in items:
+                group.add_item(item)
+            board.create_items([group])
+        except Exception:
+            # Older kipy builds may not expose Group; labels are still created cleanly.
+            pass
