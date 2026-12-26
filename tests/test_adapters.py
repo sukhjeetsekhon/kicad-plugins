@@ -14,3 +14,7 @@ def test_schematic_adapter_stub_reports_unavailable() -> None:
         stub.get_selected_items()
     with pytest.raises(AdapterError):
         stub.apply_transforms([], "noop")
+    with pytest.raises(AdapterError):
+        stub.get_selected_header()
+    with pytest.raises(AdapterError):
+        stub.create_board_texts([], "noop")
