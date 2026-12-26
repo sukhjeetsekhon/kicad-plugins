@@ -85,7 +85,6 @@ def generate_pcm_repo(
             "update_timestamp": update_timestamp,
             "url": packages_url,
         },
-        "resources": metadata.get("resources", {}),
     }
     repository_path = target_dir / "repository.json"
     repository_path.write_text(

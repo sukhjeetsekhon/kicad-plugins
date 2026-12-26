@@ -74,3 +74,4 @@ def test_generate_pcm_repo_outputs_valid_json(tmp_path, monkeypatch) -> None:
     assert version_info["download_url"].endswith(archive_path.name)
     assert repository["packages"]["url"].endswith("/releases/latest/download/packages.json")
     assert len(repository["packages"]["sha256"]) == 64
+    assert "resources" not in repository
