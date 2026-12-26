@@ -16,7 +16,13 @@
       "scopes": [
         "pcb"
       ],
-      "entrypoint": "src/kicad_toolkit/__main__.py"
+      "entrypoint": "src/kicad_toolkit/__main__.py",
+      "icons-light": [
+        "resources/icon_light.png"
+      ],
+      "icons-dark": [
+        "resources/icon_dark.png"
+      ]
     }
   ]
 }

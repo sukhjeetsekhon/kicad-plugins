@@ -45,6 +45,8 @@ def test_build_package_has_valid_pcm_layout(tmp_path, monkeypatch) -> None:
         assert "plugins/plugin.json" in names
         assert "plugins/requirements.txt" in names
         assert "plugins/src/kicad_toolkit/__main__.py" in names
+        assert "plugins/resources/icon_light.png" in names
+        assert "plugins/resources/icon_dark.png" in names
 
         metadata = json.loads(zf.read("metadata.json").decode("utf-8"))
         plugin_manifest = json.loads(zf.read("plugins/plugin.json").decode("utf-8"))

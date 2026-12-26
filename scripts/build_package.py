@@ -34,6 +34,7 @@ def build_package() -> Path:
         ROOT / "LICENSE",
     ]
     src_root = ROOT / "src"
+    resources_root = ROOT / "resources"
 
     with zipfile.ZipFile(archive_path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
         zf.write(ROOT / "metadata.json", arcname="metadata.json")
@@ -41,6 +42,11 @@ def build_package() -> Path:
             if file_path.exists():
                 rel = file_path.relative_to(ROOT).as_posix()
                 zf.write(file_path, arcname=f"plugins/{rel}")
+        if resources_root.exists():
+            for res_file in sorted(resources_root.rglob("*")):
+                if res_file.is_file():
+                    rel = res_file.relative_to(ROOT).as_posix()
+                    zf.write(res_file, arcname=f"plugins/{rel}")
         for py_file in sorted(src_root.rglob("*.py")):
             if "__pycache__" in py_file.parts:
                 continue
