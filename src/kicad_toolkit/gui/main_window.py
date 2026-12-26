@@ -7,6 +7,7 @@ import wx
 from .. import __version__
 from ..core.adapters import EditorAdapter, PcbIpcAdapter, SchematicAdapterStub
 from .align_panel import AlignDistributePanel
+from .header_labels_panel import HeaderLabelsPanel
 from .rotate_panel import RotateInPlacePanel
 
 
@@ -18,9 +19,9 @@ class KiCadToolkitFrame(wx.Frame):
             parent,
             title=f"KiCad Toolkit v{__version__}",
             style=wx.DEFAULT_FRAME_STYLE | wx.STAY_ON_TOP,
-            size=(360, 360),
+            size=(400, 520),
         )
-        self.SetMinSize((330, 310))
+        self.SetMinSize((360, 440))
         self._adapters: list[EditorAdapter] = [
             PcbIpcAdapter(),
             SchematicAdapterStub(),
@@ -67,8 +68,14 @@ class KiCadToolkitFrame(wx.Frame):
             get_adapter=self._get_active_adapter,
             set_status=self._set_status,
         )
+        self.labels_panel = HeaderLabelsPanel(
+            self.notebook,
+            get_adapter=self._get_active_adapter,
+            set_status=self._set_status,
+        )
         self.notebook.AddPage(self.align_panel, "Align && Space")
         self.notebook.AddPage(self.rotate_panel, "Rotate In-Place")
+        self.notebook.AddPage(self.labels_panel, "Pin Labels")
 
         root.Add(self.notebook, 1, wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM, 6)
         panel.SetSizer(root)
