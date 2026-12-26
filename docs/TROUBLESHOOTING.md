@@ -43,3 +43,8 @@ This file documents known bugs, environment quirks, and gotchas encountered whil
 - **Symptom**: `ImportError: attempted relative import with no known parent package` when importing `from .conftest import ...`.
 - **Fix**: Keep `tests/` without `__init__.py` and use flat imports (`from conftest import make_item`).
 
+## 10. Ruff `I001` import sorting treats `conftest` as first-party
+- **Symptom**: CI fails in `ruff check` with `I001` if `from conftest import ...` is grouped with third-party imports like `pytest` or separated from `kicad_toolkit`.
+- **Fix**: Because `pyproject.toml` sets `src = ["src", "tests"]`, `conftest` belongs alphabetically in the first-party block right alongside `kicad_toolkit`. Always run `ruff check src tests scripts` (and `ruff check --fix`) locally before committing.
+
+
