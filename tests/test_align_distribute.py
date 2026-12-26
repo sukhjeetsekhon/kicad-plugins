@@ -1,0 +1,141 @@
+"""Unit tests for Tool 1: Align & Distribute."""
+
+from __future__ import annotations
+
+from kicad_toolkit.core.models import Anchor
+from kicad_toolkit.core.units import Unit, from_nm, to_nm
+from kicad_toolkit.tools.align_distribute import (
+    Axis,
+    ReferenceMode,
+    compute_align,
+    compute_align_and_distribute,
+    compute_distribute,
+)
+
+from conftest import make_item
+
+
+def test_align_horizontal_center_bbox(three_leds) -> None:
+    # min_y = 17.5 (D3 top), max_y = 24.5 (D2 bottom) -> center = 21.0
+    transforms = compute_align(
+        three_leds, axis=Axis.HORIZONTAL, anchor=Anchor.CENTER, ref_mode=ReferenceMode.BBOX
+    )
+    assert [from_nm(t.new_position.y, Unit.MM) for t in transforms] == [21.0, 21.0, 21.0]
+    # X positions untouched
+    assert [t.new_position.x for t in transforms] == [i.position.x for i in three_leds]
+
+
+def test_align_horizontal_start_and_end_bbox() -> None:
+    items = [
+        make_item("1", "R1", x_mm=0.0, y_mm=10.0, w_mm=2.0, h_mm=2.0),  # y: [9, 11]
+        make_item("2", "R2", x_mm=10.0, y_mm=20.0, w_mm=2.0, h_mm=4.0),  # y: [18, 22]
+    ]
+    top_aligned = compute_align(
+        items, axis=Axis.HORIZONTAL, anchor=Anchor.START, ref_mode=ReferenceMode.BBOX
+    )
+    # Both top edges at y=9 -> centers at 10.0 and 11.0
+    assert [from_nm(t.new_position.y, Unit.MM) for t in top_aligned] == [10.0, 11.0]
+
+    bot_aligned = compute_align(
+        items, axis=Axis.HORIZONTAL, anchor=Anchor.END, ref_mode=ReferenceMode.BBOX
+    )
+    # Both bottom edges at y=22 -> centers at 21.0 and 20.0
+    assert [from_nm(t.new_position.y, Unit.MM) for t in bot_aligned] == [21.0, 20.0]
+
+
+def test_align_vertical_anchors_origin() -> None:
+    items = [
+        make_item("1", "C1", x_mm=5.0, y_mm=0.0),
+        make_item("2", "C2", x_mm=15.0, y_mm=5.0),
+        make_item("3", "C3", x_mm=25.0, y_mm=10.0),
+    ]
+    left = compute_align(
+        items, axis=Axis.VERTICAL, anchor=Anchor.START, ref_mode=ReferenceMode.ORIGIN
+    )
+    center = compute_align(
+        items, axis=Axis.VERTICAL, anchor=Anchor.CENTER, ref_mode=ReferenceMode.ORIGIN
+    )
+    right = compute_align(
+        items, axis=Axis.VERTICAL, anchor=Anchor.END, ref_mode=ReferenceMode.ORIGIN
+    )
+    assert [from_nm(t.new_position.x, Unit.MM) for t in left] == [5.0, 5.0, 5.0]
+    assert [from_nm(t.new_position.x, Unit.MM) for t in center] == [15.0, 15.0, 15.0]
+    assert [from_nm(t.new_position.x, Unit.MM) for t in right] == [25.0, 25.0, 25.0]
+
+
+def test_distribute_horizontal_bbox_gap_center_anchor() -> None:
+    # Two 2mm wide parts + one 4mm wide part; orig envelope: [9, 27] -> center 18.0
+    items = [
+        make_item("1", "U1", x_mm=10.0, y_mm=0.0, w_mm=2.0, h_mm=2.0),  # [9, 11]
+        make_item("2", "U2", x_mm=18.0, y_mm=0.0, w_mm=4.0, h_mm=2.0),  # [16, 20]
+        make_item("3", "U3", x_mm=26.0, y_mm=0.0, w_mm=2.0, h_mm=2.0),  # [25, 27]
+    ]
+    gap = to_nm(2.0, Unit.MM)
+    # Total span = 2 + 2 + 4 + 2 + 2 = 12mm -> centered around 18mm => [12, 24]
+    # Item 1: [12, 14] (c=13), Item 2: [16, 20] (c=18), Item 3: [22, 24] (c=23)
+    res = compute_distribute(
+        items, axis=Axis.HORIZONTAL, spacing_nm=gap, anchor=Anchor.CENTER, ref_mode=ReferenceMode.BBOX
+    )
+    assert [from_nm(t.new_position.x, Unit.MM) for t in res] == [13.0, 18.0, 23.0]
+
+
+def test_distribute_horizontal_start_and_end_anchors() -> None:
+    items = [
+        make_item("1", "D1", x_mm=10.0, y_mm=0.0, w_mm=2.0, h_mm=1.0),  # [9, 11]
+        make_item("2", "D2", x_mm=16.0, y_mm=0.0, w_mm=2.0, h_mm=1.0),  # [15, 17]
+        make_item("3", "D3", x_mm=25.0, y_mm=0.0, w_mm=2.0, h_mm=1.0),  # [24, 26]
+    ]
+    gap = to_nm(1.0, Unit.MM)
+    start_res = compute_distribute(
+        items, axis=Axis.HORIZONTAL, spacing_nm=gap, anchor=Anchor.START, ref_mode=ReferenceMode.BBOX
+    )
+    # Left edge fixed at 9 -> [9,11](10), [12,14](13), [15,17](16)
+    assert [from_nm(t.new_position.x, Unit.MM) for t in start_res] == [10.0, 13.0, 16.0]
+
+    end_res = compute_distribute(
+        items, axis=Axis.HORIZONTAL, spacing_nm=gap, anchor=Anchor.END, ref_mode=ReferenceMode.BBOX
+    )
+    # Right edge fixed at 26 -> [18,20](19), [21,23](22), [24,26](25)
+    assert [from_nm(t.new_position.x, Unit.MM) for t in end_res] == [19.0, 22.0, 25.0]
+
+
+def test_distribute_preserves_caller_order_when_unsorted() -> None:
+    items = [
+        make_item("3", "D3", x_mm=30.0, y_mm=0.0, w_mm=2.0, h_mm=1.0),
+        make_item("1", "D1", x_mm=10.0, y_mm=0.0, w_mm=2.0, h_mm=1.0),
+        make_item("2", "D2", x_mm=20.0, y_mm=0.0, w_mm=2.0, h_mm=1.0),
+    ]
+    pitch = to_nm(5.0, Unit.MM)
+    res = compute_distribute(
+        items,
+        axis=Axis.HORIZONTAL,
+        spacing_nm=pitch,
+        anchor=Anchor.START,
+        ref_mode=ReferenceMode.ORIGIN,
+    )
+    assert [t.item_id for t in res] == ["3", "1", "2"]
+    assert [from_nm(t.new_position.x, Unit.MM) for t in res] == [20.0, 10.0, 15.0]
+
+
+def test_align_and_distribute_combined(three_leds) -> None:
+    gap = to_nm(2.0, Unit.MM)
+    res = compute_align_and_distribute(
+        three_leds,
+        axis=Axis.HORIZONTAL,
+        spacing_nm=gap,
+        anchor=Anchor.CENTER,
+        ref_mode=ReferenceMode.BBOX,
+    )
+    assert [from_nm(t.new_position.y, Unit.MM) for t in res] == [21.0, 21.0, 21.0]
+    xs = [from_nm(t.new_position.x, Unit.MM) for t in res]
+    # All identical 2mm wide parts with 2mm gap -> 4mm center-to-center pitch
+    assert xs[1] - xs[0] == 4.0
+    assert xs[2] - xs[1] == 4.0
+
+
+def test_single_item_is_noop() -> None:
+    item = make_item("1", "D1", x_mm=10.0, y_mm=20.0)
+    assert compute_align([item], Axis.HORIZONTAL)[0].new_position == item.position
+    assert compute_distribute([item], Axis.HORIZONTAL, spacing_nm=1000)[0].new_position == (
+        item.position
+    )

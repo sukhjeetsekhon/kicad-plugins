@@ -1,0 +1,16 @@
+"""Tests for editor adapters."""
+
+from __future__ import annotations
+
+import pytest
+
+from kicad_toolkit.core.adapters import AdapterError, SchematicAdapterStub
+
+
+def test_schematic_adapter_stub_reports_unavailable() -> None:
+    stub = SchematicAdapterStub()
+    assert "Schematic" in stub.name
+    with pytest.raises(AdapterError):
+        stub.get_selected_items()
+    with pytest.raises(AdapterError):
+        stub.apply_transforms([], "noop")
