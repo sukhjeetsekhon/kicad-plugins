@@ -19,9 +19,9 @@ class KiCadToolkitFrame(wx.Frame):
             parent,
             title=f"KiCad Toolkit v{__version__}",
             style=wx.DEFAULT_FRAME_STYLE | wx.STAY_ON_TOP,
-            size=(400, 520),
+            size=(410, 590),
         )
-        self.SetMinSize((360, 440))
+        self.SetMinSize((370, 520))
         self._adapters: list[EditorAdapter] = [
             PcbIpcAdapter(),
             SchematicAdapterStub(),
