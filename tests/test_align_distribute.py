@@ -7,10 +7,14 @@ from kicad_toolkit.core.models import Anchor
 from kicad_toolkit.core.units import Unit, from_nm, to_nm
 from kicad_toolkit.tools.align_distribute import (
     Axis,
+    PairAnchor,
+    PairMode,
+    PairSide,
     ReferenceMode,
     compute_align,
     compute_align_and_distribute,
     compute_distribute,
+    compute_pair_align,
 )
 
 
@@ -146,3 +150,93 @@ def test_single_item_is_noop() -> None:
     assert compute_distribute([item], Axis.HORIZONTAL, spacing_nm=1000)[0].new_position == (
         item.position
     )
+
+
+def test_pair_align_horizontal_group_a_fixed_with_gap() -> None:
+    leds = [
+        make_item("d1", "D1", x_mm=10.0, y_mm=0.0, w_mm=2.0, h_mm=2.0),  # X: [9, 11]
+        make_item("d2", "D2", x_mm=10.0, y_mm=5.0, w_mm=2.0, h_mm=2.0),
+    ]
+    resistors = [
+        make_item("r2", "R2", x_mm=20.0, y_mm=6.5, w_mm=2.0, h_mm=1.0),  # X: [19, 21]
+        make_item("r1", "R1", x_mm=18.0, y_mm=1.2, w_mm=2.0, h_mm=1.0),
+    ]
+    res = compute_pair_align(
+        leds,
+        resistors,
+        axis=Axis.HORIZONTAL,
+        pair_mode=PairMode.SPATIAL,
+        pair_anchor=PairAnchor.GROUP_A,
+        pair_side=PairSide.AFTER,
+        ref_mode=ReferenceMode.BBOX,
+        gap_nm=to_nm(2.0, Unit.MM),
+    )
+    by_id = {t.item_id: t for t in res}
+    # Only Group B moves when GROUP_A is anchored.
+    assert set(by_id) == {"r1", "r2"}
+    # D1 right=11 + gap=2 -> R1 left=13 -> R1 center=14, Y matches D1 (0.0).
+    assert from_nm(by_id["r1"].new_position.x, Unit.MM) == 14.0
+    assert from_nm(by_id["r1"].new_position.y, Unit.MM) == 0.0
+    assert from_nm(by_id["r2"].new_position.x, Unit.MM) == 14.0
+    assert from_nm(by_id["r2"].new_position.y, Unit.MM) == 5.0
+
+
+def test_pair_align_group_b_fixed_and_before_side() -> None:
+    leds = [make_item("d1", "D1", x_mm=10.0, y_mm=0.0, w_mm=2.0, h_mm=2.0)]
+    resistors = [make_item("r1", "R1", x_mm=20.0, y_mm=4.0, w_mm=2.0, h_mm=2.0)]
+    res = compute_pair_align(
+        leds,
+        resistors,
+        axis=Axis.HORIZONTAL,
+        pair_anchor=PairAnchor.GROUP_B,
+        pair_side=PairSide.BEFORE,
+        ref_mode=ReferenceMode.BBOX,
+        gap_nm=to_nm(1.0, Unit.MM),
+    )
+    assert [t.item_id for t in res] == ["d1"]
+    # B fixed at x=20 [19,21]; BEFORE means B left of A -> A left=22 -> A center=23, Y=4.0.
+    assert from_nm(res[0].new_position.x, Unit.MM) == 23.0
+    assert from_nm(res[0].new_position.y, Unit.MM) == 4.0
+
+
+def test_pair_align_vertical_midpoint_no_gap() -> None:
+    group_a = [make_item("d1", "D1", x_mm=10.0, y_mm=0.0)]
+    group_b = [make_item("r1", "R1", x_mm=14.0, y_mm=6.0)]
+    res = compute_pair_align(
+        group_a,
+        group_b,
+        axis=Axis.VERTICAL,
+        pair_anchor=PairAnchor.MIDPOINT,
+        gap_nm=None,
+    )
+    by_id = {t.item_id: t for t in res}
+    assert from_nm(by_id["d1"].new_position.x, Unit.MM) == 12.0
+    assert from_nm(by_id["r1"].new_position.x, Unit.MM) == 12.0
+    # No gap requested -> Y unchanged.
+    assert from_nm(by_id["d1"].new_position.y, Unit.MM) == 0.0
+    assert from_nm(by_id["r1"].new_position.y, Unit.MM) == 6.0
+
+
+def test_pair_align_reference_number_pairing_and_unequal_counts() -> None:
+    leds = [
+        make_item("d10", "D10", x_mm=0.0, y_mm=0.0),
+        make_item("d2", "D2", x_mm=0.0, y_mm=10.0),
+        make_item("d1", "D1", x_mm=0.0, y_mm=20.0),
+    ]
+    resistors = [
+        make_item("r2", "R2", x_mm=10.0, y_mm=0.0),
+        make_item("r1", "R1", x_mm=10.0, y_mm=50.0),
+    ]
+    res = compute_pair_align(
+        leds,
+        resistors,
+        axis=Axis.HORIZONTAL,
+        pair_mode=PairMode.REFERENCE_NUMBER,
+        pair_anchor=PairAnchor.GROUP_A,
+        gap_nm=None,
+    )
+    by_id = {t.item_id: t for t in res}
+    assert set(by_id) == {"r1", "r2"}
+    assert from_nm(by_id["r1"].new_position.y, Unit.MM) == 20.0
+    assert from_nm(by_id["r2"].new_position.y, Unit.MM) == 10.0
+    assert compute_pair_align([], resistors, Axis.HORIZONTAL) == []
