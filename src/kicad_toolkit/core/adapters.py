@@ -220,12 +220,27 @@ class PcbIpcAdapter:
                 item for item in board.get_selection() if isinstance(item, FootprintInstance)
             ]
 
-        to_update = []
+        matched: dict[str, FootprintInstance] = {}
         for fp in selection:
             fp_id = str(fp.id.value)
-            transform = by_id.get(fp_id)
-            if transform is None:
-                continue
+            if fp_id in by_id:
+                matched[fp_id] = fp
+
+        # When operating on previously captured groups (e.g. Pair Align),
+        # some target footprints may not be in the current live selection.
+        if len(matched) < len(by_id):
+            try:
+                all_fps = board.get_footprints()
+            except Exception:
+                all_fps = []
+            for fp in all_fps:
+                fp_id = str(fp.id.value)
+                if fp_id in by_id and fp_id not in matched:
+                    matched[fp_id] = fp
+
+        to_update = []
+        for fp_id, fp in matched.items():
+            transform = by_id[fp_id]
             fp.position = Vector2.from_xy(transform.new_position.x, transform.new_position.y)
             fp.orientation = Angle.from_degrees(transform.new_orientation_deg)
             to_update.append(fp)
