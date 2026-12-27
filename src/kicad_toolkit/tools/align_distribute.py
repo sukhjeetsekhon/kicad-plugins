@@ -10,10 +10,44 @@ Supports:
 
 from __future__ import annotations
 
+import re
 from collections.abc import Sequence
 from enum import Enum
 
 from ..core.models import Anchor, ItemSnapshot, ItemTransform, Vec2
+
+
+class PairMode(str, Enum):
+    """How items from Group A and Group B are paired together."""
+
+    SPATIAL = "spatial"  # By position along the row/column
+    REFERENCE_NUMBER = "reference_number"  # By trailing reference number (e.g. D1 <-> R1)
+
+
+class PairAnchor(str, Enum):
+    """Which group remains fixed during Pair Align."""
+
+    GROUP_A = "group_a"  # Group A stays fixed, Group B moves
+    GROUP_B = "group_b"  # Group B stays fixed, Group A moves
+    MIDPOINT = "midpoint"  # Both groups move symmetrically to meet
+
+
+class PairSide(str, Enum):
+    """Where Group B is placed relative to Group A when applying a gap."""
+
+    AUTO = "auto"  # Keep each pair's current relative side
+    BEFORE = "before"  # Left of A (horizontal) / Above A (vertical)
+    AFTER = "after"  # Right of A (horizontal) / Below A (vertical)
+
+
+_REF_NUM_RE = re.compile(r"(\d+)$")
+
+
+def _ref_sort_key(item: ItemSnapshot, fallback_coord: int) -> tuple[int, int, int, str]:
+    match = _REF_NUM_RE.search(item.reference.strip())
+    if match:
+        return (0, int(match.group(1)), fallback_coord, item.item_id)
+    return (1, 0, fallback_coord, item.item_id)
 
 
 class Axis(str, Enum):
@@ -214,3 +248,105 @@ def compute_align_and_distribute(
         anchor=anchor,
         ref_mode=ref_mode,
     )
+
+
+def compute_pair_align(
+    group_a: Sequence[ItemSnapshot],
+    group_b: Sequence[ItemSnapshot],
+    axis: Axis,
+    *,
+    pair_mode: PairMode = PairMode.SPATIAL,
+    pair_anchor: PairAnchor = PairAnchor.GROUP_A,
+    pair_side: PairSide = PairSide.AUTO,
+    ref_mode: ReferenceMode = ReferenceMode.BBOX,
+    gap_nm: int | None = None,
+) -> list[ItemTransform]:
+    """Align pairs of components from `group_a` and `group_b`.
+
+    - `Axis.HORIZONTAL`: aligns each pair on the same horizontal row (Y) and,
+      when `gap_nm` is provided, spaces B from A along X.
+    - `Axis.VERTICAL`: aligns each pair in the same vertical column (X) and,
+      when `gap_nm` is provided, spaces B from A along Y.
+    """
+    if not group_a or not group_b:
+        return []
+
+    # When aligning pairs horizontally (same Y), pairs are stacked vertically -> sort by Y.
+    # When aligning pairs vertically (same X), pairs sit side-by-side -> sort by X.
+    align_axis = Axis.VERTICAL if axis is Axis.HORIZONTAL else Axis.HORIZONTAL
+    gap_axis = axis
+
+    def sort_group(items: Sequence[ItemSnapshot]) -> list[ItemSnapshot]:
+        if pair_mode is PairMode.REFERENCE_NUMBER:
+            return sorted(
+                items,
+                key=lambda i: _ref_sort_key(i, _item_center(i, align_axis, ref_mode)),
+            )
+        return sorted(
+            items,
+            key=lambda i: (_item_center(i, align_axis, ref_mode), i.reference, i.item_id),
+        )
+
+    ordered_a = sort_group(group_a)
+    ordered_b = sort_group(group_b)
+    pair_count = min(len(ordered_a), len(ordered_b))
+
+    transforms: list[ItemTransform] = []
+    for a, b in zip(ordered_a[:pair_count], ordered_b[:pair_count], strict=True):
+        # 1. Alignment delta along `align_axis` (align centers).
+        a_center = _item_center(a, align_axis, ref_mode)
+        b_center = _item_center(b, align_axis, ref_mode)
+        align_diff = a_center - b_center  # shift B by this to match A
+
+        if pair_anchor is PairAnchor.GROUP_A:
+            d_align_a, d_align_b = 0, align_diff
+        elif pair_anchor is PairAnchor.GROUP_B:
+            d_align_a, d_align_b = -align_diff, 0
+        else:
+            d_align_b = round(align_diff / 2)
+            d_align_a = d_align_b - align_diff
+
+        # 2. Optional gap delta along `gap_axis`.
+        d_gap_a = 0
+        d_gap_b = 0
+        if gap_nm is not None:
+            a_start, a_end = _item_span(a, gap_axis, ref_mode)
+            b_start, b_end = _item_span(b, gap_axis, ref_mode)
+            a_gap_center = round((a_start + a_end) / 2)
+            b_gap_center = round((b_start + b_end) / 2)
+
+            if pair_side is PairSide.BEFORE:
+                b_after = False
+            elif pair_side is PairSide.AFTER:
+                b_after = True
+            else:
+                b_after = b_gap_center >= a_gap_center
+
+            if ref_mode is ReferenceMode.ORIGIN:
+                target_b_start = a_start + gap_nm if b_after else a_start - gap_nm
+            else:
+                b_size = b_end - b_start
+                target_b_start = (a_end + gap_nm) if b_after else (a_start - gap_nm - b_size)
+
+            gap_diff = target_b_start - b_start  # shift B by this to satisfy gap from A
+            if pair_anchor is PairAnchor.GROUP_A:
+                d_gap_a, d_gap_b = 0, gap_diff
+            elif pair_anchor is PairAnchor.GROUP_B:
+                d_gap_a, d_gap_b = -gap_diff, 0
+            else:
+                d_gap_b = round(gap_diff / 2)
+                d_gap_a = d_gap_b - gap_diff
+
+        if axis is Axis.HORIZONTAL:
+            da = Vec2(d_gap_a, d_align_a)
+            db = Vec2(d_gap_b, d_align_b)
+        else:
+            da = Vec2(d_align_a, d_gap_a)
+            db = Vec2(d_align_b, d_gap_b)
+
+        if pair_anchor is not PairAnchor.GROUP_A:
+            transforms.append(ItemTransform(a.item_id, a.position + da, a.orientation_deg))
+        if pair_anchor is not PairAnchor.GROUP_B:
+            transforms.append(ItemTransform(b.item_id, b.position + db, b.orientation_deg))
+
+    return transforms
