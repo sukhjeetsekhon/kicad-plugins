@@ -15,6 +15,11 @@ An extensible, always-on-top floating multi-tool palette for **KiCad 9+ / 10** b
   - `Bounding box (edge-to-edge)` (default — avoids overlaps for mixed-size parts)
   - `Footprint origin (center-to-center)` (uniform pitch like `2.54 mm`)
 - **Units**: `mm` (default), `mil`, or `in`.
+- **Pair Align (Group A ↔ Group B)**:
+  - Capture two groups (e.g., select 10 LEDs → **Set Group A**, select 10 resistors → **Set Group B**), then align pairs horizontally or vertically in one click.
+  - Pair by **Spatial order** or **Reference number** (`D1↔R1`).
+  - Keep **Group A fixed (B moves)**, **Group B fixed (A moves)**, or **Meet at midpoint**.
+  - Optional gap reusing the tab's `Gap / Pitch`, `Unit`, and `Measure by` controls, with **Gap side** (`Auto`, `Before`, `After`).
 - **Single-step Undo**: Every action commits atomically so `Ctrl+Z` reverts all moved footprints at once.
 
 ### 2. Rotate In-Place (`Rotate In-Place` tab)
