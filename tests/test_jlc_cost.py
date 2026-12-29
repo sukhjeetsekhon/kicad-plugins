@@ -14,8 +14,10 @@ from kicad_toolkit.core.jlc_client import (
 )
 from kicad_toolkit.core.models import BomFootprint
 from kicad_toolkit.tools.jlc_cost import (
+    AssemblyTier,
     ManualOverride,
     compute_bom_cost_estimate,
+    estimate_pcba_fees,
     export_estimate_csv,
     group_bom_footprints,
 )
@@ -265,3 +267,28 @@ def test_economic_pcba_fees_and_all_dnp_zeroes_fixed_fees(tmp_path) -> None:
         dnp_codes={"C25804"},
     )
     assert empty_est.grand_total == pytest.approx(0.0)
+
+
+def test_estimate_pcba_fees_auto_1_and_2_sided() -> None:
+    assert estimate_pcba_fees(AssemblyTier.AUTO, 0) == ("None", 0.0, 0.0, 0.0)
+    assert estimate_pcba_fees(AssemblyTier.AUTO, 1) == ("Economic", 8.24, 1.55, 0.91)
+    assert estimate_pcba_fees(AssemblyTier.AUTO, 2) == ("Standard", 25.00, 3.10, 1.82)
+    assert estimate_pcba_fees(AssemblyTier.STANDARD, 1) == ("Standard", 25.00, 1.55, 0.91)
+    assert estimate_pcba_fees(AssemblyTier.ECONOMIC, 2) == ("Economic", 8.24, 3.10, 1.82)
+
+    groups, missing = group_bom_footprints(
+        [
+            BomFootprint("1", "R1", "10k", "C25804", pad_count=2, side="F"),
+            BomFootprint("2", "U1", "MCU", "C99999", pad_count=16, side="B"),
+        ]
+    )
+    est_two = compute_bom_cost_estimate(groups, missing, {}, include_pcba_fees=True)
+    assert est_two.active_sides == 2
+    assert est_two.effective_tier == "Standard"
+
+    # Marking the only bottom-side part DNP drops back to 1-sided Economic.
+    est_one = compute_bom_cost_estimate(
+        groups, missing, {}, include_pcba_fees=True, dnp_codes={"C99999"}
+    )
+    assert est_one.active_sides == 1
+    assert est_one.effective_tier == "Economic"
