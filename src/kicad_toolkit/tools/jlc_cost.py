@@ -63,7 +63,7 @@ class BomCostLine:
 
 @dataclass(frozen=True)
 class BomCostEstimate:
-    """Full BOM cost estimate across all grouped LCSC parts."""
+    """Full BOM + Economic PCBA cost estimate across all grouped LCSC parts."""
 
     boards: int
     lines: tuple[BomCostLine, ...]
@@ -72,6 +72,9 @@ class BomCostEstimate:
     feeder_fee_total: float
     extended_part_count: int
     joint_fee_total: float
+    setup_fee: float
+    stencil_fee: float
+    nitrogen_fee: float
     grand_total: float
     dnp_count: int = 0
 
@@ -122,6 +125,11 @@ def compute_bom_cost_estimate(
     extended_fee: float = 3.00,
     include_joint_fee: bool = False,
     joint_rate: float = 0.0017,
+    include_pcba_fees: bool = False,
+    setup_fee: float = 8.24,
+    stencil_fee: float = 1.55,
+    include_nitrogen_fee: bool = False,
+    nitrogen_fee: float = 0.91,
     overrides: Mapping[str, ManualOverride] | None = None,
     dnp_codes: set[str] | frozenset[str] | None = None,
 ) -> BomCostEstimate:
@@ -207,7 +215,21 @@ def compute_bom_cost_estimate(
         )
     )
 
-    grand_total = parts_subtotal + feeder_fee_total + joint_fee_total
+    has_placed_parts = any(not ln.dnp for ln in lines)
+    applied_setup = setup_fee if (include_pcba_fees and has_placed_parts) else 0.0
+    applied_stencil = stencil_fee if (include_pcba_fees and has_placed_parts) else 0.0
+    applied_nitrogen = (
+        nitrogen_fee if (include_pcba_fees and include_nitrogen_fee and has_placed_parts) else 0.0
+    )
+
+    grand_total = (
+        parts_subtotal
+        + feeder_fee_total
+        + joint_fee_total
+        + applied_setup
+        + applied_stencil
+        + applied_nitrogen
+    )
     return BomCostEstimate(
         boards=qty_boards,
         lines=tuple(lines),
@@ -216,6 +238,9 @@ def compute_bom_cost_estimate(
         feeder_fee_total=feeder_fee_total,
         extended_part_count=extended_count,
         joint_fee_total=joint_fee_total,
+        setup_fee=applied_setup,
+        stencil_fee=applied_stencil,
+        nitrogen_fee=applied_nitrogen,
         grand_total=grand_total,
         dnp_count=dnp_count,
     )
@@ -266,8 +291,11 @@ def export_estimate_csv(estimate: BomCostEstimate, path: Path) -> None:
         writer.writerow(["Parts Subtotal ($)", f"{estimate.parts_subtotal:.4f}"])
         writer.writerow(["Extended Parts", estimate.extended_part_count])
         writer.writerow(["Extended Feeder Fees ($)", f"{estimate.feeder_fee_total:.2f}"])
-        writer.writerow(["Joint Fees ($)", f"{estimate.joint_fee_total:.4f}"])
-        writer.writerow(["Estimated BOM Total ($)", f"{estimate.grand_total:.4f}"])
+        writer.writerow(["SMT Assembly / Joint Fees ($)", f"{estimate.joint_fee_total:.4f}"])
+        writer.writerow(["Setup Fee ($)", f"{estimate.setup_fee:.2f}"])
+        writer.writerow(["Stencil Fee ($)", f"{estimate.stencil_fee:.2f}"])
+        writer.writerow(["Nitrogen Reflow Fee ($)", f"{estimate.nitrogen_fee:.2f}"])
+        writer.writerow(["Estimated PCBA Total ($)", f"{estimate.grand_total:.4f}"])
         writer.writerow(["Per Board ($)", f"{estimate.per_board_cost:.4f}"])
         if estimate.missing_lcsc_refs:
             writer.writerow(["Missing LCSC Refs", " ".join(estimate.missing_lcsc_refs)])
