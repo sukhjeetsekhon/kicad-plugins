@@ -10,7 +10,6 @@ from .align_panel import AlignDistributePanel
 from .header_labels_panel import HeaderLabelsPanel
 from .rotate_panel import RotateInPlacePanel
 
-
 # KiCad 9/10 reports "F.Silkscreen" / "B.Silkscreen" (include legacy "F.SilkS" / "B.SilkS" too).
 _CLEAN_VIEW_LAYERS = (
     "F.Silkscreen",
