@@ -171,4 +171,6 @@ def run_gui() -> None:
     app = wx.App(False)
     frame = KiCadToolkitFrame()
     frame.Show()
+    frame.Raise()
+    frame.SetFocus()
     app.MainLoop()
