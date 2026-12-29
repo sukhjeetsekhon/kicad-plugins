@@ -21,6 +21,7 @@ from ..tools.jlc_cost import (
     export_estimate_csv,
     group_bom_footprints,
 )
+from .swap_dialog import BasicSwapDialog
 
 _EXTENDED_BG = wx.Colour(254, 243, 199)  # soft amber
 _OOS_BG = wx.Colour(254, 226, 226)  # soft red
@@ -170,8 +171,10 @@ class JlcCostPanel(wx.Panel):
 
         # Bottom action buttons
         bottom_row = wx.BoxSizer(wx.HORIZONTAL)
+        btn_swap = wx.Button(self, label="Find Basic Swap")
         btn_select = wx.Button(self, label="Select on PCB")
         btn_export = wx.Button(self, label="Export CSV")
+        bottom_row.Add(btn_swap, 1, wx.RIGHT, 6)
         bottom_row.Add(btn_select, 1, wx.RIGHT, 6)
         bottom_row.Add(btn_export, 1)
         root.Add(bottom_row, 0, wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM, 8)
@@ -189,6 +192,7 @@ class JlcCostPanel(wx.Panel):
         self.joint_fee_cb.Bind(wx.EVT_CHECKBOX, lambda _e: self._recalculate())
         self.grid.Bind(wx.grid.EVT_GRID_CELL_CHANGED, self._on_cell_edited)
         self.grid.Bind(wx.grid.EVT_GRID_CELL_LEFT_CLICK, self._on_cell_clicked)
+        btn_swap.Bind(wx.EVT_BUTTON, self._on_find_swap)
         btn_select.Bind(wx.EVT_BUTTON, self._on_select_on_pcb)
         btn_export.Bind(wx.EVT_BUTTON, self._on_export_csv)
 
@@ -447,6 +451,34 @@ class JlcCostPanel(wx.Panel):
                 part_type=prev.part_type,
             )
         wx.CallAfter(self._recalculate)
+
+    def _on_find_swap(self, _event: wx.Event) -> None:
+        if self._estimate is None or not self._estimate.lines:
+            self._set_status("Scan Board BOM first.")
+            return
+        row = self.grid.GetGridCursorRow()
+        if row < 0 or row >= len(self._estimate.lines):
+            self._set_status("Select a component row first.")
+            return
+        line = self._estimate.lines[row]
+        existing = self._part_info.get(line.group.lcsc)
+        parts = [line.group.value.strip()]
+        if existing and existing.package:
+            parts.append(existing.package.strip())
+        query = " ".join(p for p in parts if p) or line.group.lcsc
+
+        with BasicSwapDialog(self, self._get_client(), line, query) as dlg:
+            if dlg.ShowModal() == wx.ID_OK and dlg.selected_info is not None:
+                chosen = dlg.selected_info
+                self._overrides[line.group.lcsc] = ManualOverride(
+                    unit_price=chosen.unit_price_for_qty(line.total_qty),
+                    part_type=chosen.part_type,
+                )
+                self._part_info[chosen.lcsc] = chosen
+                self._recalculate()
+                self._set_status(
+                    f"Simulated swap: {line.group.lcsc} -> {chosen.lcsc} ({chosen.part_type})."
+                )
 
     def _on_select_on_pcb(self, _event: wx.Event) -> None:
         if self._estimate is None or not self._estimate.lines:
