@@ -443,3 +443,105 @@ def compute_pair_distribute(
         transforms.append(ItemTransform(b.item_id, b.position + shift, b.orientation_deg))
 
     return transforms
+
+
+def _apply_transforms_to_snapshots(
+    items: Sequence[ItemSnapshot],
+    transforms: Sequence[ItemTransform],
+) -> list[ItemSnapshot]:
+    """Return new snapshots with the given transforms applied to position and bbox."""
+    from ..core.models import BoundingBox
+
+    by_id = {t.item_id: t for t in transforms}
+    updated: list[ItemSnapshot] = []
+    for item in items:
+        tr = by_id.get(item.item_id)
+        if tr is None:
+            updated.append(item)
+            continue
+        dx = tr.new_position.x - item.position.x
+        dy = tr.new_position.y - item.position.y
+        updated.append(
+            ItemSnapshot(
+                item_id=item.item_id,
+                reference=item.reference,
+                position=tr.new_position,
+                orientation_deg=tr.new_orientation_deg,
+                bbox=BoundingBox(
+                    min_x=item.bbox.min_x + dx,
+                    min_y=item.bbox.min_y + dy,
+                    max_x=item.bbox.max_x + dx,
+                    max_y=item.bbox.max_y + dy,
+                ),
+            )
+        )
+    return updated
+
+
+def compute_pair_auto_layout(
+    group_a: Sequence[ItemSnapshot],
+    group_b: Sequence[ItemSnapshot],
+    axis: Axis,
+    *,
+    pair_mode: PairMode = PairMode.SPATIAL,
+    pair_anchor: PairAnchor = PairAnchor.GROUP_A,
+    pair_side: PairSide = PairSide.AUTO,
+    anchor: Anchor = Anchor.CENTER,
+    ref_mode: ReferenceMode = ReferenceMode.BBOX,
+    pair_gap_nm: int | None = None,
+    row_col_gap_nm: int = 0,
+) -> list[ItemTransform]:
+    """One-click full layout for Group A and Group B:
+
+    - `axis=Axis.VERTICAL` (**Auto Columns**):
+      1. Align Group A into a column (same X) and Group B into a column (same X).
+      2. Pair-align A <-> B horizontally (same Y, optional `pair_gap_nm` along X).
+      3. Space the `(A_i, B_i)` pairs vertically as rigid units (`row_col_gap_nm`).
+    - `axis=Axis.HORIZONTAL` (**Auto Rows**):
+      1. Align Group A into a row (same Y) and Group B into a row (same Y).
+      2. Pair-align A <-> B vertically (same X, optional `pair_gap_nm` along Y).
+      3. Space the `(A_i, B_i)` pairs horizontally as rigid units (`row_col_gap_nm`).
+    """
+    if not group_a or not group_b:
+        return []
+
+    pair_axis = Axis.HORIZONTAL if axis is Axis.VERTICAL else Axis.VERTICAL
+
+    # Stage 1: Align each group individually into a clean column/row.
+    tr_a = compute_align(group_a, axis=axis, anchor=anchor, ref_mode=ref_mode)
+    tr_b = compute_align(group_b, axis=axis, anchor=anchor, ref_mode=ref_mode)
+    cur_a = _apply_transforms_to_snapshots(group_a, tr_a)
+    cur_b = _apply_transforms_to_snapshots(group_b, tr_b)
+
+    # Stage 2: Pair-align A <-> B on the perpendicular axis (with optional gap).
+    tr_pair = compute_pair_align(
+        cur_a,
+        cur_b,
+        axis=pair_axis,
+        pair_mode=pair_mode,
+        pair_anchor=pair_anchor,
+        pair_side=pair_side,
+        ref_mode=ref_mode,
+        gap_nm=pair_gap_nm,
+    )
+    cur_a = _apply_transforms_to_snapshots(cur_a, tr_pair)
+    cur_b = _apply_transforms_to_snapshots(cur_b, tr_pair)
+
+    # Stage 3: Space the pairs rigidly along `axis`.
+    tr_space = compute_pair_distribute(
+        cur_a,
+        cur_b,
+        axis=axis,
+        spacing_nm=row_col_gap_nm,
+        pair_mode=pair_mode,
+        pair_anchor=pair_anchor,
+        anchor=anchor,
+        ref_mode=ref_mode,
+    )
+    cur_a = _apply_transforms_to_snapshots(cur_a, tr_space)
+    cur_b = _apply_transforms_to_snapshots(cur_b, tr_space)
+
+    return [
+        ItemTransform(item.item_id, item.position, item.orientation_deg)
+        for item in (*cur_a, *cur_b)
+    ]
