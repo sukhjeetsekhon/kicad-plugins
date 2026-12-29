@@ -44,6 +44,15 @@ An extensible, always-on-top floating multi-tool palette for **KiCad 9+ / 10** b
 - **Style**: Configurable offset from pad edge, text height, and stroke thickness (mm).
 - **Clean re-runs**: Optional `Replace existing labels for this header` checkbox uses a per-header PCB group so tweaking offsets/text replaces only generated labels in a single undoable commit.
 
+### 4. JLCPCB BOM Cost Estimator (`JLC Cost` tab)
+- Scans all board footprints for LCSC part numbers (`LCSC`, `LCSC Part`, `LCSC#`, `LCSC_Part`, `JLCPCB`, `Part Number` — works out of the box with **JLCImport**).
+- Looks up live **Basic / Preferred / Extended** status, stock count, and quantity price breaks via JLCPCB's public search API on a background thread (zero API key required, cached in `~/.cache/kicad-toolkit/jlc_cache.json`).
+- **Cost breakdown**: unit part cost × total qty + editable **Extended feeder fee** (`$3.00` default per unique Extended part; Basic & Preferred = `$0`) + optional solder-joint fee (`$0.0017 / pad`).
+- **Board quantity presets**: `5` / `10` / `20` / `50` or custom input.
+- **Visual alerts**: Extended rows highlighted amber, low/out-of-stock rows highlighted red, Basic/Preferred green, and parts missing LCSC numbers listed separately.
+- **Offline overrides**: `Type` and `Unit ($)` cells are directly editable.
+- **Select on PCB** highlights all footprints using the selected LCSC row, and **Export CSV** saves a full cost report.
+
 ### Schematic Editor Status
 Tool math is decoupled behind an `EditorAdapter` protocol (`PcbIpcAdapter` today, `SchematicAdapterStub` placeholder ready for when KiCad's IPC API covers `eeschema` or a `.kicad_sch` adapter is added).
 

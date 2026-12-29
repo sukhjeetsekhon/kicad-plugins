@@ -6,18 +6,22 @@
 src/kicad_toolkit/
 ├── __main__.py              # Launches the wxPython floating palette
 ├── core/
-│   ├── models.py            # Vec2, BoundingBox, ItemSnapshot, ItemTransform, Anchor
+│   ├── models.py            # Vec2, BoundingBox, ItemSnapshot, ItemTransform, Anchor, BomFootprint
 │   ├── units.py             # mm / mil / in <-> nanometers (nm)
+│   ├── jlc_client.py        # Stdlib JLCPCB component lookup client + JSON cache
 │   └── adapters.py          # EditorAdapter protocol, PcbIpcAdapter, SchematicAdapterStub
 ├── tools/
-│   ├── align_distribute.py  # Tool 1: Align & Distribute (pure functions)
+│   ├── align_distribute.py  # Tool 1: Align & Distribute + Pair Align/Space/Auto (pure functions)
 │   ├── rotate_in_place.py   # Tool 2: Rotate In-Place (pure functions)
-│   └── header_labels.py     # Tool 3: Header Pin Silkscreen Labeler (pure functions)
+│   ├── header_labels.py     # Tool 3: Header Pin Silkscreen Labeler (pure functions)
+│   └── jlc_cost.py          # Tool 4: JLCPCB BOM Cost Estimator (pure functions)
 └── gui/
-    ├── main_window.py       # Always-on-top tabbed/sidebar palette
-    ├── align_panel.py       # UI for Tool 1
-    ├── rotate_panel.py      # UI for Tool 2
-    └── header_labels_panel.py # UI for Tool 3
+    ├── main_window.py       # Always-on-top tabbed palette + Clean View toggle
+    ├── icons.py             # Programmatic 16x16 white-badge button icons
+    ├── align_panel.py       # UI for Tool 1 (scrollable)
+    ├── rotate_panel.py      # UI for Tool 2 (scrollable)
+    ├── header_labels_panel.py # UI for Tool 3
+    └── jlc_cost_panel.py    # UI for Tool 4 (scrollable)
 ```
 
 ## Design Principles
