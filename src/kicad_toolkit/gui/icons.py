@@ -1,163 +1,165 @@
-"""Programmatic 16x16 theme-aware button icons for KiCad Toolkit.
+"""Programmatic 16x16 high-contrast button icons for KiCad Toolkit.
 
-Drawn directly with wx.MemoryDC so there are zero external asset files to bundle,
-and colors automatically adapt to light and dark OS themes.
+Uses an explicit crisp white badge background (avoiding the wxMSW black-box bug
+when clearing 32-bit bitmaps with wx.BRUSHSTYLE_TRANSPARENT) with dark slate
+shapes and bright blue alignment/spacing guides so every icon reads clearly on
+both light and dark themes.
 """
 
 from __future__ import annotations
 
 import wx
 
-
-def _accent_colour(fg: wx.Colour) -> wx.Colour:
-    """Return a high-contrast blue accent suitable for light or dark themes."""
-    lum = 0.299 * fg.Red() + 0.587 * fg.Green() + 0.114 * fg.Blue()
-    if lum > 140:
-        # Dark theme (bright foreground text)
-        return wx.Colour(96, 165, 250)
-    # Light theme (dark foreground text)
-    return wx.Colour(26, 115, 232)
+_BG = wx.Colour(255, 255, 255)
+_BORDER = wx.Colour(203, 213, 225)
+_FG = wx.Colour(30, 41, 59)  # dark slate
+_ACCENT = wx.Colour(29, 78, 216)  # crisp blue
 
 
-def _new_canvas(size: int = 16) -> tuple[wx.Bitmap, wx.MemoryDC, wx.Colour, wx.Colour]:
-    bmp = wx.Bitmap(size, size, 32)
+def _new_canvas(size: int = 16) -> tuple[wx.Bitmap, wx.MemoryDC]:
+    bmp = wx.Bitmap(size, size, 24)
     dc = wx.MemoryDC(bmp)
-    dc.SetBackground(wx.Brush(wx.Colour(0, 0, 0, 0), wx.BRUSHSTYLE_TRANSPARENT))
+    dc.SetBackground(wx.Brush(_BG))
     dc.Clear()
-    fg = wx.SystemSettings.GetColour(wx.SYS_COLOUR_BTNTEXT)
-    accent = _accent_colour(fg)
-    return bmp, dc, fg, accent
+    # Subtle light border so the white badge separates cleanly on light buttons too.
+    dc.SetPen(wx.Pen(_BORDER, 1))
+    dc.SetBrush(wx.TRANSPARENT_BRUSH)
+    dc.DrawRectangle(0, 0, size, size)
+    return bmp, dc
 
 
 def make_icon(kind: str, size: int = 16) -> wx.Bitmap:
-    """Create a 16x16 `wx.Bitmap` for the requested tool action `kind`."""
-    bmp, dc, fg, accent = _new_canvas(size)
-    fg_pen = wx.Pen(fg, 1)
-    fg_brush = wx.Brush(fg)
-    accent_pen = wx.Pen(accent, 1)
-    accent_brush = wx.Brush(accent)
+    """Create a 16x16 high-contrast `wx.Bitmap` for the requested action `kind`."""
+    bmp, dc = _new_canvas(size)
+    fg_pen = wx.Pen(_FG, 1)
+    fg_brush = wx.Brush(_FG)
+    accent_pen = wx.Pen(_ACCENT, 1)
+    accent_brush = wx.Brush(_ACCENT)
+    accent_thick = wx.Pen(_ACCENT, 2)
     no_brush = wx.TRANSPARENT_BRUSH
 
     if kind == "align_h":
-        # Horizontal centerline + 2 boxes sitting on it
-        dc.SetPen(accent_pen)
-        dc.DrawLine(1, 8, 15, 8)
+        # Horizontal centerline + 2 boxes centered on it
+        dc.SetPen(accent_thick)
+        dc.DrawLine(1, 8, 14, 8)
         dc.SetPen(fg_pen)
         dc.SetBrush(fg_brush)
-        dc.DrawRectangle(3, 4, 4, 8)
-        dc.DrawRectangle(9, 6, 4, 4)
+        dc.DrawRectangle(3, 3, 4, 10)
+        dc.DrawRectangle(9, 5, 4, 6)
     elif kind == "align_v":
-        # Vertical centerline + 2 boxes sitting on it
-        dc.SetPen(accent_pen)
-        dc.DrawLine(8, 1, 8, 15)
+        # Vertical centerline + 2 boxes centered on it
+        dc.SetPen(accent_thick)
+        dc.DrawLine(8, 1, 8, 14)
         dc.SetPen(fg_pen)
         dc.SetBrush(fg_brush)
-        dc.DrawRectangle(4, 3, 8, 4)
-        dc.DrawRectangle(6, 9, 4, 4)
+        dc.DrawRectangle(3, 3, 10, 4)
+        dc.DrawRectangle(5, 9, 6, 4)
     elif kind == "space_h":
-        # 3 vertical bars evenly spaced with horizontal arrows/ticks
+        # 3 vertical bars evenly spaced with blue gap line
         dc.SetPen(fg_pen)
         dc.SetBrush(fg_brush)
-        dc.DrawRectangle(2, 4, 2, 8)
-        dc.DrawRectangle(7, 4, 2, 8)
-        dc.DrawRectangle(12, 4, 2, 8)
+        dc.DrawRectangle(2, 3, 2, 10)
+        dc.DrawRectangle(7, 3, 2, 10)
+        dc.DrawRectangle(12, 3, 2, 10)
         dc.SetPen(accent_pen)
         dc.DrawLine(4, 8, 7, 8)
         dc.DrawLine(9, 8, 12, 8)
     elif kind == "space_v":
-        # 3 horizontal bars evenly spaced with vertical connectors
+        # 3 horizontal bars evenly spaced with blue gap line
         dc.SetPen(fg_pen)
         dc.SetBrush(fg_brush)
-        dc.DrawRectangle(4, 2, 8, 2)
-        dc.DrawRectangle(4, 7, 8, 2)
-        dc.DrawRectangle(4, 12, 8, 2)
+        dc.DrawRectangle(3, 2, 10, 2)
+        dc.DrawRectangle(3, 7, 10, 2)
+        dc.DrawRectangle(3, 12, 10, 2)
         dc.SetPen(accent_pen)
         dc.DrawLine(8, 4, 8, 7)
         dc.DrawLine(8, 9, 8, 12)
     elif kind == "both_h":
-        # Align row + even horizontal spacing
-        dc.SetPen(accent_pen)
-        dc.DrawLine(1, 8, 15, 8)
+        # Align row + evenly spaced boxes
+        dc.SetPen(accent_thick)
+        dc.DrawLine(1, 8, 14, 8)
         dc.SetPen(fg_pen)
         dc.SetBrush(fg_brush)
-        dc.DrawRectangle(2, 5, 3, 6)
+        dc.DrawRectangle(2, 4, 3, 8)
         dc.DrawRectangle(7, 6, 2, 4)
-        dc.DrawRectangle(11, 5, 3, 6)
+        dc.DrawRectangle(11, 4, 3, 8)
     elif kind == "both_v":
-        # Align col + even vertical spacing
-        dc.SetPen(accent_pen)
-        dc.DrawLine(8, 1, 8, 15)
+        # Align col + evenly spaced boxes
+        dc.SetPen(accent_thick)
+        dc.DrawLine(8, 1, 8, 14)
         dc.SetPen(fg_pen)
         dc.SetBrush(fg_brush)
-        dc.DrawRectangle(5, 2, 6, 3)
+        dc.DrawRectangle(4, 2, 8, 3)
         dc.DrawRectangle(6, 7, 4, 2)
-        dc.DrawRectangle(5, 11, 6, 3)
+        dc.DrawRectangle(4, 11, 8, 3)
     elif kind == "pair_align_h":
         # Two columns aligned horizontally in pairs
         dc.SetPen(accent_pen)
-        dc.DrawLine(1, 4, 15, 4)
-        dc.DrawLine(1, 12, 15, 12)
+        dc.DrawLine(1, 4, 14, 4)
+        dc.DrawLine(1, 11, 14, 11)
         dc.SetPen(fg_pen)
         dc.SetBrush(fg_brush)
         dc.DrawRectangle(2, 2, 4, 4)
-        dc.DrawRectangle(2, 10, 4, 4)
+        dc.DrawRectangle(2, 9, 4, 4)
         dc.SetBrush(accent_brush)
-        dc.DrawRectangle(10, 3, 4, 2)
-        dc.DrawRectangle(10, 11, 4, 2)
+        dc.SetPen(accent_pen)
+        dc.DrawRectangle(10, 2, 4, 4)
+        dc.DrawRectangle(10, 9, 4, 4)
     elif kind == "pair_align_v":
         # Two rows aligned vertically in pairs
         dc.SetPen(accent_pen)
-        dc.DrawLine(4, 1, 4, 15)
-        dc.DrawLine(12, 1, 12, 15)
+        dc.DrawLine(4, 1, 4, 14)
+        dc.DrawLine(11, 1, 11, 14)
         dc.SetPen(fg_pen)
         dc.SetBrush(fg_brush)
         dc.DrawRectangle(2, 2, 4, 4)
-        dc.DrawRectangle(10, 2, 4, 4)
+        dc.DrawRectangle(9, 2, 4, 4)
         dc.SetBrush(accent_brush)
-        dc.DrawRectangle(3, 10, 2, 4)
-        dc.DrawRectangle(11, 10, 2, 4)
+        dc.SetPen(accent_pen)
+        dc.DrawRectangle(2, 10, 4, 4)
+        dc.DrawRectangle(9, 10, 4, 4)
     elif kind == "pair_space_h":
         # Two rows spaced horizontally as rigid pairs
         dc.SetPen(fg_pen)
         dc.SetBrush(fg_brush)
-        dc.DrawRectangle(2, 3, 3, 3)
-        dc.DrawRectangle(11, 3, 3, 3)
+        dc.DrawRectangle(2, 2, 3, 4)
+        dc.DrawRectangle(11, 2, 3, 4)
         dc.SetBrush(accent_brush)
-        dc.DrawRectangle(2, 10, 3, 3)
-        dc.DrawRectangle(11, 10, 3, 3)
         dc.SetPen(accent_pen)
-        dc.DrawLine(6, 8, 10, 8)
+        dc.DrawRectangle(2, 10, 3, 4)
+        dc.DrawRectangle(11, 10, 3, 4)
+        dc.DrawLine(5, 8, 10, 8)
         dc.DrawLine(6, 6, 6, 10)
         dc.DrawLine(10, 6, 10, 10)
     elif kind == "pair_space_v":
         # Two columns spaced vertically as rigid pairs
         dc.SetPen(fg_pen)
         dc.SetBrush(fg_brush)
-        dc.DrawRectangle(3, 2, 3, 3)
-        dc.DrawRectangle(3, 11, 3, 3)
+        dc.DrawRectangle(2, 2, 4, 3)
+        dc.DrawRectangle(2, 11, 4, 3)
         dc.SetBrush(accent_brush)
-        dc.DrawRectangle(10, 2, 3, 3)
-        dc.DrawRectangle(10, 11, 3, 3)
         dc.SetPen(accent_pen)
-        dc.DrawLine(8, 6, 8, 10)
+        dc.DrawRectangle(10, 2, 4, 3)
+        dc.DrawRectangle(10, 11, 4, 3)
+        dc.DrawLine(8, 5, 8, 10)
         dc.DrawLine(6, 6, 10, 6)
         dc.DrawLine(6, 10, 10, 10)
     elif kind == "rot_cw":
-        dc.SetPen(wx.Pen(accent, 2))
+        dc.SetPen(accent_thick)
         dc.SetBrush(no_brush)
-        dc.DrawArc(12, 8, 8, 3, 8, 8)
+        dc.DrawArc(12, 9, 7, 3, 8, 8)
         dc.SetPen(fg_pen)
         dc.SetBrush(fg_brush)
-        dc.DrawPolygon([wx.Point(14, 9), wx.Point(10, 7), wx.Point(11, 12)])
+        dc.DrawPolygon([wx.Point(13, 11), wx.Point(9, 8), wx.Point(14, 7)])
     elif kind == "rot_ccw":
-        dc.SetPen(wx.Pen(accent, 2))
+        dc.SetPen(accent_thick)
         dc.SetBrush(no_brush)
-        dc.DrawArc(8, 3, 4, 8, 8, 8)
+        dc.DrawArc(9, 3, 4, 9, 8, 8)
         dc.SetPen(fg_pen)
         dc.SetBrush(fg_brush)
-        dc.DrawPolygon([wx.Point(2, 9), wx.Point(6, 7), wx.Point(5, 12)])
+        dc.DrawPolygon([wx.Point(3, 11), wx.Point(7, 8), wx.Point(2, 7)])
     elif kind == "rot_180":
-        dc.SetPen(wx.Pen(accent, 2))
+        dc.SetPen(accent_thick)
         dc.SetBrush(no_brush)
         dc.DrawEllipse(3, 3, 10, 10)
         dc.SetPen(fg_pen)
@@ -169,7 +171,7 @@ def make_icon(kind: str, size: int = 16) -> wx.Bitmap:
 
 
 def attach_icon(button: wx.Button, kind: str) -> None:
-    """Attach a programmatic icon to a `wx.Button` safely."""
+    """Attach a crisp 16x16 icon to a `wx.Button`."""
     bmp = make_icon(kind)
     button.SetBitmap(bmp)
     button.SetBitmapMargins(4, 0)
