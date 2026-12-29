@@ -8,7 +8,6 @@ from pathlib import Path
 
 import wx
 import wx.grid
-import wx.lib.scrolledpanel as scrolledpanel
 
 from ..core.adapters import EditorAdapter
 from ..core.jlc_client import JlcClient, JlcPartInfo
@@ -24,10 +23,13 @@ from ..tools.jlc_cost import (
 _EXTENDED_BG = wx.Colour(254, 243, 199)  # soft amber
 _OOS_BG = wx.Colour(254, 226, 226)  # soft red
 _BASIC_BG = wx.Colour(220, 252, 231)  # soft green
+_DNP_BG = wx.Colour(226, 232, 240)  # muted gray
+_DNP_FG = wx.Colour(100, 116, 139)  # slate text
+_NORMAL_FG = wx.Colour(15, 23, 42)
 
 
-class JlcCostPanel(scrolledpanel.ScrolledPanel):
-    """Scrollable panel for estimating JLCPCB BOM component and feeder costs."""
+class JlcCostPanel(wx.Panel):
+    """Panel for estimating JLCPCB BOM component and feeder costs."""
 
     def __init__(
         self,
@@ -38,14 +40,21 @@ class JlcCostPanel(scrolledpanel.ScrolledPanel):
         super().__init__(parent)
         self._get_adapter = get_adapter
         self._set_status = set_status
-        self._client = JlcClient()
+        # Lazy-initialized on first scan so plugin launch never blocks on disk I/O.
+        self._client: JlcClient | None = None
         self._groups: list[BomGroup] = []
         self._missing_refs: list[str] = []
         self._part_info: dict[str, JlcPartInfo] = {}
         self._overrides: dict[str, ManualOverride] = {}
+        self._dnp_codes: set[str] = set()
         self._estimate: BomCostEstimate | None = None
         self._lookup_running = False
         self._build_ui()
+
+    def _get_client(self) -> JlcClient:
+        if self._client is None:
+            self._client = JlcClient()
+        return self._client
 
     def _build_ui(self) -> None:
         root = wx.BoxSizer(wx.VERTICAL)
@@ -88,22 +97,23 @@ class JlcCostPanel(scrolledpanel.ScrolledPanel):
         # Summary card
         sum_box = wx.StaticBoxSizer(wx.VERTICAL, self, label="Estimate Summary")
         self.summary_label = wx.StaticText(self, label="Click 'Scan Board BOM' to estimate costs.")
-        self.missing_label = wx.StaticText(self, label="Missing LCSC: 0")
+        self.missing_label = wx.StaticText(self, label="Missing LCSC: 0 | DNP: 0")
         sum_box.Add(self.summary_label, 0, wx.ALL, 4)
         sum_box.Add(self.missing_label, 0, wx.LEFT | wx.RIGHT | wx.BOTTOM, 4)
         root.Add(sum_box, 0, wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM, 8)
 
-        # Table (Type & Unit $ editable for offline overrides)
+        # Table: Place checkbox + LCSC/Qty/Type/Stock/Unit/Fee/Total
         self.grid = wx.grid.Grid(self)
-        self.grid.CreateGrid(0, 7)
+        self.grid.CreateGrid(0, 8)
         headers = [
-            ("LCSC", 68),
-            ("Qty", 36),
-            ("Type", 68),
-            ("Stock", 58),
-            ("Unit ($)", 62),
-            ("Fee ($)", 54),
-            ("Total ($)", 64),
+            ("Place", 42),
+            ("LCSC", 66),
+            ("Qty", 34),
+            ("Type", 66),
+            ("Stock", 54),
+            ("Unit ($)", 58),
+            ("Fee ($)", 50),
+            ("Total ($)", 58),
         ]
         for col, (title, width) in enumerate(headers):
             self.grid.SetColLabelValue(col, title)
@@ -126,11 +136,11 @@ class JlcCostPanel(scrolledpanel.ScrolledPanel):
         self.ext_fee_input.Bind(wx.EVT_TEXT, lambda _e: self._recalculate())
         self.joint_fee_cb.Bind(wx.EVT_CHECKBOX, lambda _e: self._recalculate())
         self.grid.Bind(wx.grid.EVT_GRID_CELL_CHANGED, self._on_cell_edited)
+        self.grid.Bind(wx.grid.EVT_GRID_CELL_LEFT_CLICK, self._on_cell_clicked)
         btn_select.Bind(wx.EVT_BUTTON, self._on_select_on_pcb)
         btn_export.Bind(wx.EVT_BUTTON, self._on_export_csv)
 
         self.SetSizer(root)
-        self.SetupScrolling(scroll_x=False, scroll_y=True)
 
     def _set_boards(self, value: int) -> None:
         self.boards_input.SetValue(str(value))
@@ -164,9 +174,9 @@ class JlcCostPanel(scrolledpanel.ScrolledPanel):
             self._set_status("No footprints with LCSC part numbers found.")
             return
 
-        # Pre-populate any cached entries immediately for instant feedback.
+        client = self._get_client()
         for grp in self._groups:
-            cached = self._client.get_cached(grp.lcsc)
+            cached = client.get_cached(grp.lcsc)
             if cached is not None:
                 self._part_info[grp.lcsc] = cached
         self._recalculate()
@@ -189,7 +199,7 @@ class JlcCostPanel(scrolledpanel.ScrolledPanel):
             fetched: dict[str, JlcPartInfo] = {}
             failed = 0
             for idx, code in enumerate(codes_to_fetch, start=1):
-                info = self._client.fetch_part(code, force_refresh=force_refresh)
+                info = client.fetch_part(code, force_refresh=force_refresh)
                 if info is not None:
                     fetched[code] = info
                 else:
@@ -221,6 +231,7 @@ class JlcCostPanel(scrolledpanel.ScrolledPanel):
             extended_fee=ext_fee,
             include_joint_fee=self.joint_fee_cb.GetValue(),
             overrides=self._overrides,
+            dnp_codes=self._dnp_codes,
         )
         self._estimate = est
         self._update_summary(est)
@@ -233,13 +244,12 @@ class JlcCostPanel(scrolledpanel.ScrolledPanel):
             f"Total ({est.boards} bds): ${est.grand_total:.2f} (${est.per_board_cost:.2f}/bd)"
         )
         if est.missing_lcsc_refs:
-            shown = ", ".join(est.missing_lcsc_refs[:6])
-            extra = ", ..." if len(est.missing_lcsc_refs) > 6 else ""
-            self.missing_label.SetLabel(
-                f"Missing LCSC: {len(est.missing_lcsc_refs)} ({shown}{extra})"
-            )
+            shown = ", ".join(est.missing_lcsc_refs[:5])
+            extra = ", ..." if len(est.missing_lcsc_refs) > 5 else ""
+            missing_text = f"Missing LCSC: {len(est.missing_lcsc_refs)} ({shown}{extra})"
         else:
-            self.missing_label.SetLabel("Missing LCSC: 0")
+            missing_text = "Missing LCSC: 0"
+        self.missing_label.SetLabel(f"{missing_text} | DNP: {est.dnp_count}")
 
     def _populate_grid(self, est: BomCostEstimate) -> None:
         rows = self.grid.GetNumberRows()
@@ -249,45 +259,74 @@ class JlcCostPanel(scrolledpanel.ScrolledPanel):
             return
         self.grid.AppendRows(len(est.lines))
         for r, ln in enumerate(est.lines):
-            self.grid.SetCellValue(r, 0, ln.group.lcsc)
-            self.grid.SetCellValue(r, 1, str(ln.total_qty))
-            self.grid.SetCellValue(r, 2, ln.part_type)
-            self.grid.SetCellValue(r, 3, str(ln.stock))
-            self.grid.SetCellValue(r, 4, f"{ln.unit_price:.4f}")
-            self.grid.SetCellValue(r, 5, f"{ln.feeder_fee:.2f}")
-            self.grid.SetCellValue(r, 6, f"{ln.line_total:.2f}")
+            # Boolean checkbox column for Place / DNP
+            self.grid.SetCellRenderer(r, 0, wx.grid.GridCellBoolRenderer())
+            self.grid.SetCellEditor(r, 0, wx.grid.GridCellBoolEditor())
+            self.grid.SetCellAlignment(r, 0, wx.ALIGN_CENTER, wx.ALIGN_CENTER)
+            self.grid.SetCellValue(r, 0, "" if ln.dnp else "1")
 
-            for c in (0, 1, 3, 5, 6):
+            self.grid.SetCellValue(r, 1, ln.group.lcsc)
+            self.grid.SetCellValue(r, 2, str(ln.total_qty))
+            self.grid.SetCellValue(r, 3, ln.part_type)
+            self.grid.SetCellValue(r, 4, str(ln.stock))
+            self.grid.SetCellValue(r, 5, f"{ln.unit_price:.4f}")
+            self.grid.SetCellValue(r, 6, f"{ln.feeder_fee:.2f}")
+            self.grid.SetCellValue(r, 7, f"{ln.line_total:.2f}")
+
+            for c in (1, 2, 4, 6, 7):
                 self.grid.SetReadOnly(r, c, True)
 
-            bg = None
-            if ln.out_of_stock or ln.low_stock:
-                bg = _OOS_BG
+            if ln.dnp:
+                bg, fg = _DNP_BG, _DNP_FG
+            elif ln.out_of_stock or ln.low_stock:
+                bg, fg = _OOS_BG, _NORMAL_FG
             elif ln.part_type == "Extended":
-                bg = _EXTENDED_BG
+                bg, fg = _EXTENDED_BG, _NORMAL_FG
             elif ln.part_type in ("Basic", "Preferred"):
-                bg = _BASIC_BG
-            if bg is not None:
-                for c in range(7):
-                    self.grid.SetCellBackgroundColour(r, c, bg)
+                bg, fg = _BASIC_BG, _NORMAL_FG
+            else:
+                bg, fg = wx.WHITE, _NORMAL_FG
+            for c in range(8):
+                self.grid.SetCellBackgroundColour(r, c, bg)
+                self.grid.SetCellTextColour(r, c, fg)
+
+    def _on_cell_clicked(self, event: wx.grid.GridEvent) -> None:
+        if event.GetCol() == 0 and self._estimate is not None:
+            row = event.GetRow()
+            if 0 <= row < len(self._estimate.lines):
+                lcsc = self._estimate.lines[row].group.lcsc.upper()
+                if lcsc in self._dnp_codes:
+                    self._dnp_codes.discard(lcsc)
+                    self._set_status(f"Placed {lcsc} back in BOM estimate.")
+                else:
+                    self._dnp_codes.add(lcsc)
+                    self._set_status(f"Marked {lcsc} as Do Not Place (excluded from cost).")
+                wx.CallAfter(self._recalculate)
+                return
+        event.Skip()
 
     def _on_cell_edited(self, event: wx.grid.GridEvent) -> None:
         row = event.GetRow()
         col = event.GetCol()
         if self._estimate is None or row < 0 or row >= len(self._estimate.lines):
             return
-        lcsc = self.grid.GetCellValue(row, 0).strip().upper()
+        lcsc = self.grid.GetCellValue(row, 1).strip().upper()
         prev = self._overrides.get(lcsc, ManualOverride())
 
-        if col == 2:
-            raw_type = self.grid.GetCellValue(row, 2).strip().title()
+        if col == 0:
+            if self.grid.GetCellValue(row, 0):
+                self._dnp_codes.discard(lcsc)
+            else:
+                self._dnp_codes.add(lcsc)
+        elif col == 3:
+            raw_type = self.grid.GetCellValue(row, 3).strip().title()
             if raw_type in ("Basic", "Preferred", "Extended"):
                 self._overrides[lcsc] = ManualOverride(
                     unit_price=prev.unit_price,
                     part_type=raw_type,
                 )
-        elif col == 4:
-            raw_price = self.grid.GetCellValue(row, 4).strip().lstrip("$")
+        elif col == 5:
+            raw_price = self.grid.GetCellValue(row, 5).strip().lstrip("$")
             try:
                 price = max(0.0, float(raw_price))
             except ValueError:
