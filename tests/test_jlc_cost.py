@@ -1,0 +1,154 @@
+"""Unit tests for Tool 4: JLCPCB BOM Cost Estimator and client parser."""
+
+from __future__ import annotations
+
+import json
+
+import pytest
+
+from kicad_toolkit.core.jlc_client import (
+    JlcClient,
+    JlcPartInfo,
+    PriceBreak,
+    parse_jlcpcb_response,
+)
+from kicad_toolkit.core.models import BomFootprint
+from kicad_toolkit.tools.jlc_cost import (
+    ManualOverride,
+    compute_bom_cost_estimate,
+    export_estimate_csv,
+    group_bom_footprints,
+)
+
+
+def test_parse_jlcpcb_response_basic_preferred_extended() -> None:
+    basic_raw = {
+        "success": True,
+        "code": 200,
+        "data": {
+            "componentPageInfo": {
+                "list": [
+                    {
+                        "componentCode": "C25804",
+                        "componentModelEn": "0603WAF1002T5E",
+                        "componentLibraryType": "base",
+                        "preferredComponentFlag": False,
+                        "stockCount": 500000,
+                        "componentPrices": [
+                            {"startNumber": 1, "endNumber": 99, "productPrice": 0.002},
+                            {"startNumber": 100, "endNumber": -1, "productPrice": 0.001},
+                        ],
+                    }
+                ]
+            }
+        },
+    }
+    info = parse_jlcpcb_response("C25804", basic_raw)
+    assert info is not None
+    assert info.part_type == "Basic"
+    assert info.has_feeder_fee is False
+    assert info.unit_price_for_qty(50) == pytest.approx(0.002)
+    assert info.unit_price_for_qty(200) == pytest.approx(0.001)
+
+    pref_raw = json.loads(json.dumps(basic_raw))
+    pref_item = pref_raw["data"]["componentPageInfo"]["list"][0]
+    pref_item["componentLibraryType"] = "expand"
+    pref_item["preferredComponentFlag"] = True
+    pref = parse_jlcpcb_response("C25804", pref_raw)
+    assert pref is not None
+    assert pref.part_type == "Preferred"
+    assert pref.has_feeder_fee is False
+
+    ext_raw = json.loads(json.dumps(basic_raw))
+    ext_raw["data"]["componentPageInfo"]["list"][0]["componentLibraryType"] = "expand"
+    ext = parse_jlcpcb_response("C25804", ext_raw)
+    assert ext is not None
+    assert ext.part_type == "Extended"
+    assert ext.has_feeder_fee is True
+
+
+def test_group_and_compute_bom_cost_estimate() -> None:
+    footprints = [
+        BomFootprint("1", "R1", "10k", "c25804", pad_count=2),
+        BomFootprint("2", "R2", "10k", "C25804", pad_count=2),
+        BomFootprint("3", "U1", "MCU", "C99999", pad_count=16),
+        BomFootprint("4", "J1", "HDR", "", pad_count=4),
+        BomFootprint("5", "TP1", "TP", "", pad_count=1, exclude_from_bom=True),
+    ]
+    groups, missing = group_bom_footprints(footprints)
+    assert [g.lcsc for g in groups] == ["C25804", "C99999"]
+    assert missing == ["J1"]
+
+    part_map = {
+        "C25804": JlcPartInfo(
+            lcsc="C25804",
+            part_type="Basic",
+            stock=1000,
+            price_breaks=(PriceBreak(1, None, 0.01),),
+        ),
+        "C99999": JlcPartInfo(
+            lcsc="C99999",
+            part_type="Extended",
+            stock=3,
+            price_breaks=(PriceBreak(1, None, 1.50),),
+        ),
+    }
+    est = compute_bom_cost_estimate(
+        groups,
+        missing,
+        part_map,
+        boards=5,
+        extended_fee=3.00,
+        include_joint_fee=True,
+        joint_rate=0.002,
+    )
+    # Extended sorted first!
+    assert est.lines[0].group.lcsc == "C99999"
+    assert est.lines[0].low_stock is True
+    assert est.extended_part_count == 1
+    assert est.feeder_fee_total == pytest.approx(3.00)
+    # Parts: R (2*5*0.01 = 0.10) + U (1*5*1.50 = 7.50) = 7.60
+    assert est.parts_subtotal == pytest.approx(7.60)
+    # Joints: (4 + 16) * 5 * 0.002 = 0.20
+    assert est.joint_fee_total == pytest.approx(0.20)
+    assert est.grand_total == pytest.approx(10.80)
+
+
+def test_manual_override_and_csv_export(tmp_path) -> None:
+    groups, missing = group_bom_footprints(
+        [BomFootprint("1", "D1", "LED", "C12345", pad_count=2)]
+    )
+    est = compute_bom_cost_estimate(
+        groups,
+        missing,
+        {},
+        boards=10,
+        extended_fee=3.00,
+        overrides={"C12345": ManualOverride(unit_price=0.25, part_type="Extended")},
+    )
+    assert est.lines[0].part_type == "Extended"
+    assert est.grand_total == pytest.approx(5.50)
+
+    csv_path = tmp_path / "estimate.csv"
+    export_estimate_csv(est, csv_path)
+    text = csv_path.read_text(encoding="utf-8")
+    assert "C12345" in text
+    assert "Extended Feeder Fees ($)" in text
+
+
+def test_jlc_client_cache_roundtrip(tmp_path) -> None:
+    cache_file = tmp_path / "jlc_cache.json"
+    client = JlcClient(cache_path=cache_file)
+    info = JlcPartInfo(
+        lcsc="C11111",
+        model="TEST",
+        part_type="Basic",
+        stock=500,
+        price_breaks=(PriceBreak(1, 10, 0.05),),
+    )
+    client._cache["C11111"] = info
+    client._save_cache()
+
+    reloaded = JlcClient(cache_path=cache_file)
+    got = reloaded.get_cached("c11111")
+    assert got == info

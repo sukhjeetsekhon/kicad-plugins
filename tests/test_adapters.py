@@ -24,3 +24,7 @@ def test_schematic_adapter_stub_reports_unavailable() -> None:
         stub.get_visible_layers()
     with pytest.raises(AdapterError):
         stub.set_visible_layers([])
+    with pytest.raises(AdapterError):
+        stub.get_bom_footprints()
+    with pytest.raises(AdapterError):
+        stub.select_items_by_ids(["1"])
