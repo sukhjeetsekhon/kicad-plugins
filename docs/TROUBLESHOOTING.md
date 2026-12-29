@@ -67,6 +67,11 @@ This file documents known bugs, environment quirks, and gotchas encountered whil
 - **Symptom**: Clicking **Generate Silkscreen Labels** fails/hangs with `TypeError: must be real number, not Angle` when setting `bt.attributes.angle = Angle.from_degrees(...)`, and `Group` has no `.add_item()` method.
 - **Fix**: Use `attrs.angle = float(spec.orientation_deg)` for `BoardText` (whereas `FootprintInstance.orientation` still takes `Angle.from_degrees(...)`), assign `group.items = list(items)` instead of `group.add_item()`, and catch `Exception` in GUI button handlers so unexpected IPC errors report cleanly instead of stalling the UI.
 
+## 16. wxMSW: 32-bit `wx.Bitmap` cleared with `BRUSHSTYLE_TRANSPARENT` renders solid black
+- **Symptom**: Programmatic button icons created with `wx.Bitmap(size, size, 32)` + `dc.SetBackground(wx.Brush(wx.Colour(0, 0, 0, 0), wx.BRUSHSTYLE_TRANSPARENT))` show a black square background on Windows.
+- **Fix**: Use a 24-bit `wx.Bitmap(size, size, 24)` filled with an explicit crisp white badge background (`#FFFFFF`) and subtle slate border (`#CBD5E1`) with dark slate (`#1E293B`) shapes and blue (`#1D4ED8`) guides. Verified pixel-by-pixel in KiCad 10's wxPython 4.3.2.
+
+
 
 
 
