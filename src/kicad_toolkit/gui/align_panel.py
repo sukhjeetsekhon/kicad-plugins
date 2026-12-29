@@ -19,7 +19,9 @@ from ..tools.align_distribute import (
     compute_align_and_distribute,
     compute_distribute,
     compute_pair_align,
+    compute_pair_distribute,
 )
+from .icons import attach_icon
 
 
 class AlignDistributePanel(wx.Panel):
@@ -97,8 +99,10 @@ class AlignDistributePanel(wx.Panel):
 
         # Action buttons
         align_box = wx.StaticBoxSizer(wx.HORIZONTAL, self, label="Align Only")
-        btn_align_h = wx.Button(self, label="Align Row (Horiz)")
-        btn_align_v = wx.Button(self, label="Align Col (Vert)")
+        btn_align_h = wx.Button(self, label="Align Row")
+        btn_align_v = wx.Button(self, label="Align Col")
+        attach_icon(btn_align_h, "align_h")
+        attach_icon(btn_align_v, "align_v")
         align_box.Add(btn_align_h, 1, wx.RIGHT, 6)
         align_box.Add(btn_align_v, 1)
         root.Add(align_box, 0, wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM, 8)
@@ -106,13 +110,17 @@ class AlignDistributePanel(wx.Panel):
         space_box = wx.StaticBoxSizer(wx.HORIZONTAL, self, label="Space Only")
         btn_space_h = wx.Button(self, label="Space Horiz")
         btn_space_v = wx.Button(self, label="Space Vert")
+        attach_icon(btn_space_h, "space_h")
+        attach_icon(btn_space_v, "space_v")
         space_box.Add(btn_space_h, 1, wx.RIGHT, 6)
         space_box.Add(btn_space_v, 1)
         root.Add(space_box, 0, wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM, 8)
 
         both_box = wx.StaticBoxSizer(wx.HORIZONTAL, self, label="Align + Space")
-        btn_both_h = wx.Button(self, label="Align & Space Horiz")
-        btn_both_v = wx.Button(self, label="Align & Space Vert")
+        btn_both_h = wx.Button(self, label="Align & Space H")
+        btn_both_v = wx.Button(self, label="Align & Space V")
+        attach_icon(btn_both_h, "both_h")
+        attach_icon(btn_both_v, "both_v")
         both_box.Add(btn_both_h, 1, wx.RIGHT, 6)
         both_box.Add(btn_both_v, 1)
         root.Add(both_box, 0, wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM, 8)
@@ -171,11 +179,29 @@ class AlignDistributePanel(wx.Panel):
         pair_box.Add(self.apply_gap_cb, 0, wx.LEFT | wx.RIGHT | wx.BOTTOM, 4)
 
         pair_btn_row = wx.BoxSizer(wx.HORIZONTAL)
-        btn_pair_h = wx.Button(self, label="Pair Align Horiz")
-        btn_pair_v = wx.Button(self, label="Pair Align Vert")
+        btn_pair_h = wx.Button(self, label="Pair Align H")
+        btn_pair_v = wx.Button(self, label="Pair Align V")
+        attach_icon(btn_pair_h, "pair_align_h")
+        attach_icon(btn_pair_v, "pair_align_v")
         pair_btn_row.Add(btn_pair_h, 1, wx.RIGHT, 6)
         pair_btn_row.Add(btn_pair_v, 1)
         pair_box.Add(pair_btn_row, 0, wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM, 4)
+
+        pair_space_grid = wx.FlexGridSizer(rows=1, cols=2, vgap=4, hgap=8)
+        pair_space_grid.AddGrowableCol(1, 1)
+        pair_space_grid.Add(wx.StaticText(self, label="Row / Col gap:"), 0, wx.ALIGN_CENTER_VERTICAL)
+        self.pair_spacing_input = wx.TextCtrl(self, value="2.0")
+        pair_space_grid.Add(self.pair_spacing_input, 1, wx.EXPAND)
+        pair_box.Add(pair_space_grid, 0, wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM, 4)
+
+        pair_space_row = wx.BoxSizer(wx.HORIZONTAL)
+        btn_pair_space_h = wx.Button(self, label="Space Pairs H")
+        btn_pair_space_v = wx.Button(self, label="Space Pairs V")
+        attach_icon(btn_pair_space_h, "pair_space_h")
+        attach_icon(btn_pair_space_v, "pair_space_v")
+        pair_space_row.Add(btn_pair_space_h, 1, wx.RIGHT, 6)
+        pair_space_row.Add(btn_pair_space_v, 1)
+        pair_box.Add(pair_space_row, 0, wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM, 4)
         root.Add(pair_box, 0, wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM, 8)
 
         btn_align_h.Bind(wx.EVT_BUTTON, lambda _e: self._run_align(Axis.HORIZONTAL))
@@ -189,6 +215,8 @@ class AlignDistributePanel(wx.Panel):
         btn_clear_ab.Bind(wx.EVT_BUTTON, self._clear_groups)
         btn_pair_h.Bind(wx.EVT_BUTTON, lambda _e: self._run_pair_align(Axis.HORIZONTAL))
         btn_pair_v.Bind(wx.EVT_BUTTON, lambda _e: self._run_pair_align(Axis.VERTICAL))
+        btn_pair_space_h.Bind(wx.EVT_BUTTON, lambda _e: self._run_pair_distribute(Axis.HORIZONTAL))
+        btn_pair_space_v.Bind(wx.EVT_BUTTON, lambda _e: self._run_pair_distribute(Axis.VERTICAL))
 
         self.SetSizer(root)
 
@@ -204,11 +232,17 @@ class AlignDistributePanel(wx.Panel):
         return ReferenceMode.ORIGIN if self.ref_choice.GetSelection() == 1 else ReferenceMode.BBOX
 
     def _selected_spacing_nm(self) -> int | None:
-        raw = self.spacing_input.GetValue().strip()
+        return self._read_length_nm(self.spacing_input, "gap/pitch")
+
+    def _selected_pair_spacing_nm(self) -> int | None:
+        return self._read_length_nm(self.pair_spacing_input, "row/col gap")
+
+    def _read_length_nm(self, ctrl: wx.TextCtrl, label: str) -> int | None:
+        raw = ctrl.GetValue().strip()
         try:
             value = float(raw)
         except ValueError:
-            wx.MessageBox(f"Invalid gap/pitch value: '{raw}'", "KiCad Toolkit", parent=self)
+            wx.MessageBox(f"Invalid {label} value: '{raw}'", "KiCad Toolkit", parent=self)
             return None
         unit = [Unit.MM, Unit.MIL, Unit.IN][self.unit_choice.GetSelection()]
         return to_nm(value, unit)
@@ -341,6 +375,58 @@ class AlignDistributePanel(wx.Panel):
             if len(group_a) != len(group_b):
                 note = f" (paired {pair_count} of {len(group_a)}/{len(group_b)})"
             self._set_status(f"Pair aligned {pair_count} pair(s) ({count} moved){note}.")
+        except Exception as exc:
+            self._set_status(str(exc))
+            wx.MessageBox(str(exc), "KiCad Toolkit", style=wx.ICON_WARNING, parent=self)
+
+    def _run_pair_distribute(self, axis: Axis) -> None:
+        if not self._group_a_ids or not self._group_b_ids:
+            self._set_status("Capture both Group A and Group B first.")
+            return
+
+        spacing_nm = self._selected_pair_spacing_nm()
+        if spacing_nm is None:
+            return
+
+        pair_mode = (
+            PairMode.REFERENCE_NUMBER
+            if self.pair_mode_choice.GetSelection() == 1
+            else PairMode.SPATIAL
+        )
+        pair_anchor = [
+            PairAnchor.GROUP_A,
+            PairAnchor.GROUP_B,
+            PairAnchor.MIDPOINT,
+        ][self.pair_anchor_choice.GetSelection()]
+        anchor = self._selected_anchor()
+        ref_mode = self._selected_ref_mode()
+
+        try:
+            adapter = self._get_adapter()
+            group_a = adapter.get_items_by_ids(self._group_a_ids)
+            group_b = adapter.get_items_by_ids(self._group_b_ids)
+            pair_count = min(len(group_a), len(group_b))
+            if pair_count < 2:
+                self._set_status("Need at least 2 pairs in Group A and Group B to space pairs.")
+                return
+
+            transforms = compute_pair_distribute(
+                group_a,
+                group_b,
+                axis=axis,
+                spacing_nm=spacing_nm,
+                pair_mode=pair_mode,
+                pair_anchor=pair_anchor,
+                anchor=anchor,
+                ref_mode=ref_mode,
+            )
+            label = "horizontally" if axis is Axis.HORIZONTAL else "vertically"
+            desc = f"KiCad Toolkit: Space {pair_count} pair(s) {label}"
+            count = adapter.apply_transforms(transforms, desc)
+            note = ""
+            if len(group_a) != len(group_b):
+                note = f" (paired {pair_count} of {len(group_a)}/{len(group_b)})"
+            self._set_status(f"Spaced {pair_count} pair(s) {label} ({count} moved){note}.")
         except Exception as exc:
             self._set_status(str(exc))
             wx.MessageBox(str(exc), "KiCad Toolkit", style=wx.ICON_WARNING, parent=self)

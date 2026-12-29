@@ -8,6 +8,7 @@ import wx
 
 from ..core.adapters import AdapterError, EditorAdapter
 from ..tools.rotate_in_place import AngleMode, PivotMode, compute_rotate_in_place
+from .icons import attach_icon
 
 
 class RotateInPlacePanel(wx.Panel):
@@ -61,6 +62,9 @@ class RotateInPlacePanel(wx.Panel):
         btn_ccw = wx.Button(self, label="+90° CCW")
         btn_cw = wx.Button(self, label="-90° CW")
         btn_180 = wx.Button(self, label="180°")
+        attach_icon(btn_cw, "rot_cw")
+        attach_icon(btn_180, "rot_180")
+        attach_icon(btn_ccw, "rot_ccw")
         quick_box.Add(btn_cw, 1, wx.RIGHT, 6)
         quick_box.Add(btn_180, 1, wx.RIGHT, 6)
         quick_box.Add(btn_ccw, 1)
