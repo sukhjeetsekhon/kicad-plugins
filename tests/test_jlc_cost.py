@@ -152,3 +152,63 @@ def test_jlc_client_cache_roundtrip(tmp_path) -> None:
     reloaded = JlcClient(cache_path=cache_file)
     got = reloaded.get_cached("c11111")
     assert got == info
+
+
+def test_dnp_excludes_extended_feeder_fee_and_basic_cost(tmp_path) -> None:
+    groups, missing = group_bom_footprints(
+        [
+            BomFootprint("1", "R1", "10k", "C25804", pad_count=2),
+            BomFootprint("2", "U1", "MCU", "C99999", pad_count=16),
+        ]
+    )
+    part_map = {
+        "C25804": JlcPartInfo("C25804", part_type="Basic", stock=100, price_breaks=(
+            PriceBreak(1, None, 0.05),
+        )),
+        "C99999": JlcPartInfo("C99999", part_type="Extended", stock=100, price_breaks=(
+            PriceBreak(1, None, 2.00),
+        )),
+    }
+
+    # Mark Extended U1 as DNP -> $3.00 feeder fee and $10.00 part cost removed!
+    est_no_ext = compute_bom_cost_estimate(
+        groups,
+        missing,
+        part_map,
+        boards=5,
+        extended_fee=3.00,
+        include_joint_fee=True,
+        joint_rate=0.002,
+        dnp_codes={"c99999"},
+    )
+    assert est_no_ext.dnp_count == 1
+    assert est_no_ext.extended_part_count == 0
+    assert est_no_ext.feeder_fee_total == pytest.approx(0.0)
+    # Only R1 remains: 5 * 0.05 = 0.25 parts + 5 * 2 * 0.002 = 0.02 joints
+    assert est_no_ext.parts_subtotal == pytest.approx(0.25)
+    assert est_no_ext.joint_fee_total == pytest.approx(0.02)
+    assert est_no_ext.grand_total == pytest.approx(0.27)
+    # Placed Basic part comes before DNP Extended part.
+    assert est_no_ext.lines[0].group.lcsc == "C25804"
+    assert est_no_ext.lines[1].dnp is True
+
+    # Mark Basic R1 as DNP -> Extended U1 feeder fee stays $3.00.
+    est_no_basic = compute_bom_cost_estimate(
+        groups,
+        missing,
+        part_map,
+        boards=5,
+        extended_fee=3.00,
+        dnp_codes={"C25804"},
+    )
+    assert est_no_basic.dnp_count == 1
+    assert est_no_basic.extended_part_count == 1
+    assert est_no_basic.feeder_fee_total == pytest.approx(3.00)
+    assert est_no_basic.parts_subtotal == pytest.approx(10.00)
+    assert est_no_basic.grand_total == pytest.approx(13.00)
+
+    csv_path = tmp_path / "dnp_estimate.csv"
+    export_estimate_csv(est_no_ext, csv_path)
+    text = csv_path.read_text(encoding="utf-8")
+    assert "DNP" in text
+    assert "DNP Parts,1" in text
