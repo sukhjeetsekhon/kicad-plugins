@@ -15,6 +15,7 @@ from kicad_toolkit.tools.align_distribute import (
     compute_align_and_distribute,
     compute_distribute,
     compute_pair_align,
+    compute_pair_auto_layout,
     compute_pair_distribute,
 )
 
@@ -333,3 +334,71 @@ def test_pair_distribute_reference_mode_and_unequal_counts() -> None:
     assert from_nm(by_id["d2"].new_position.y, Unit.MM) == 5.0
     assert from_nm(by_id["r2"].new_position.y, Unit.MM) == -5.0
     assert compute_pair_distribute([leds[0]], resistors, Axis.VERTICAL, spacing_nm=1000) == []
+
+
+def test_pair_auto_layout_columns() -> None:
+    leds = [
+        make_item("d1", "D1", x_mm=9.0, y_mm=0.0, w_mm=2.0, h_mm=2.0),
+        make_item("d2", "D2", x_mm=11.0, y_mm=15.0, w_mm=2.0, h_mm=2.0),
+    ]
+    resistors = [
+        make_item("r1", "R1", x_mm=19.0, y_mm=3.0, w_mm=2.0, h_mm=2.0),
+        make_item("r2", "R2", x_mm=23.0, y_mm=18.0, w_mm=2.0, h_mm=2.0),
+    ]
+    res = compute_pair_auto_layout(
+        leds,
+        resistors,
+        axis=Axis.VERTICAL,
+        pair_anchor=PairAnchor.GROUP_A,
+        pair_side=PairSide.AFTER,
+        anchor=Anchor.START,
+        ref_mode=ReferenceMode.BBOX,
+        pair_gap_nm=to_nm(2.0, Unit.MM),
+        row_col_gap_nm=to_nm(3.0, Unit.MM),
+    )
+    by_id = {t.item_id: t for t in res}
+    # Both LEDs aligned into a single column at min_x = 8.0 -> center x = 9.0.
+    assert from_nm(by_id["d1"].new_position.x, Unit.MM) == 9.0
+    assert from_nm(by_id["d2"].new_position.x, Unit.MM) == 9.0
+    # Both resistors aligned into a column 2mm to the right of LEDs (9 + 1 + 2 + 1 = 13.0).
+    assert from_nm(by_id["r1"].new_position.x, Unit.MM) == 13.0
+    assert from_nm(by_id["r2"].new_position.x, Unit.MM) == 13.0
+    # Pairs aligned horizontally with each other and spaced 3mm apart vertically (h=2 -> pitch=5).
+    assert from_nm(by_id["d1"].new_position.y, Unit.MM) == 0.0
+    assert from_nm(by_id["r1"].new_position.y, Unit.MM) == 0.0
+    assert from_nm(by_id["d2"].new_position.y, Unit.MM) == 5.0
+    assert from_nm(by_id["r2"].new_position.y, Unit.MM) == 5.0
+
+
+def test_pair_auto_layout_rows() -> None:
+    group_a = [
+        make_item("d1", "D1", x_mm=0.0, y_mm=10.0, w_mm=2.0, h_mm=2.0),
+        make_item("d2", "D2", x_mm=12.0, y_mm=12.0, w_mm=2.0, h_mm=2.0),
+    ]
+    group_b = [
+        make_item("r1", "R1", x_mm=2.0, y_mm=20.0, w_mm=2.0, h_mm=2.0),
+        make_item("r2", "R2", x_mm=15.0, y_mm=22.0, w_mm=2.0, h_mm=2.0),
+    ]
+    res = compute_pair_auto_layout(
+        group_a,
+        group_b,
+        axis=Axis.HORIZONTAL,
+        pair_anchor=PairAnchor.GROUP_A,
+        pair_side=PairSide.AFTER,
+        anchor=Anchor.START,
+        ref_mode=ReferenceMode.BBOX,
+        pair_gap_nm=to_nm(2.0, Unit.MM),
+        row_col_gap_nm=to_nm(4.0, Unit.MM),
+    )
+    by_id = {t.item_id: t for t in res}
+    # Both Group A items share row y=10.0; Group B sits 2mm below (10 + 1 + 2 + 1 = 14.0).
+    assert from_nm(by_id["d1"].new_position.y, Unit.MM) == 10.0
+    assert from_nm(by_id["d2"].new_position.y, Unit.MM) == 10.0
+    assert from_nm(by_id["r1"].new_position.y, Unit.MM) == 14.0
+    assert from_nm(by_id["r2"].new_position.y, Unit.MM) == 14.0
+    # Pairs aligned vertically and spaced 4mm apart horizontally (w=2 -> pitch=6).
+    assert from_nm(by_id["d1"].new_position.x, Unit.MM) == 0.0
+    assert from_nm(by_id["r1"].new_position.x, Unit.MM) == 0.0
+    assert from_nm(by_id["d2"].new_position.x, Unit.MM) == 6.0
+    assert from_nm(by_id["r2"].new_position.x, Unit.MM) == 6.0
+    assert compute_pair_auto_layout([], group_b, Axis.HORIZONTAL) == []

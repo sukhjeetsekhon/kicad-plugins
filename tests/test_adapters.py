@@ -20,3 +20,7 @@ def test_schematic_adapter_stub_reports_unavailable() -> None:
         stub.get_selected_header()
     with pytest.raises(AdapterError):
         stub.create_board_texts([], "noop")
+    with pytest.raises(AdapterError):
+        stub.get_visible_layers()
+    with pytest.raises(AdapterError):
+        stub.set_visible_layers([])

@@ -10,7 +10,6 @@ from .align_panel import AlignDistributePanel
 from .header_labels_panel import HeaderLabelsPanel
 from .rotate_panel import RotateInPlacePanel
 
-
 _CLEAN_VIEW_LAYERS = ("F.SilkS", "B.SilkS", "F.Fab", "B.Fab")
 
 
