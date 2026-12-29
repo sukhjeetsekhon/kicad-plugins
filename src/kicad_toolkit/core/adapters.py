@@ -576,7 +576,8 @@ class PcbIpcAdapter:
                     exclude = True
 
             layer_val = str(getattr(fp, "layer", ""))
-            side = "B" if ("BL_B_" in layer_val or "B_Cu" in layer_val or "B.Cu" in layer_val) else "F"
+            is_bottom = "BL_B_" in layer_val or "B_Cu" in layer_val or "B.Cu" in layer_val
+            side = "B" if is_bottom else "F"
 
             results.append(
                 BomFootprint(
