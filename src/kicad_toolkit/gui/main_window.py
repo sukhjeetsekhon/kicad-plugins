@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import sys
+
 import wx
 
 from .. import __version__
@@ -166,11 +168,73 @@ class KiCadToolkitFrame(wx.Frame):
         event.Skip()
 
 
-def run_gui() -> None:
-    """Start the wxPython event loop for KiCad Toolkit."""
-    app = wx.App(False)
-    frame = KiCadToolkitFrame()
-    frame.Show()
+_SW_RESTORE = 9
+_SW_SHOW = 5
+_TITLE_PREFIX = "KiCad Toolkit v"
+
+
+def _bring_existing_to_front() -> bool:
+    """If a KiCad Toolkit window is already open on Windows, show and focus it."""
+    if sys.platform != "win32":
+        return False
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        u32 = ctypes.windll.user32
+        found: list[int] = []
+
+        @ctypes.WINFUNCTYPE(ctypes.c_bool, wintypes.HWND, wintypes.LPARAM)
+        def _enum_cb(hwnd: int, _lparam: int) -> bool:
+            length = u32.GetWindowTextLengthW(hwnd)
+            if length <= 0:
+                return True
+            buf = ctypes.create_unicode_buffer(length + 1)
+            u32.GetWindowTextW(hwnd, buf, length + 1)
+            if buf.value.startswith(_TITLE_PREFIX):
+                found.append(hwnd)
+                return False
+            return True
+
+        u32.EnumWindows(_enum_cb, 0)
+        if not found:
+            return False
+        hwnd = found[0]
+        if u32.IsIconic(hwnd):
+            u32.ShowWindow(hwnd, _SW_RESTORE)
+        else:
+            u32.ShowWindow(hwnd, _SW_SHOW)
+        u32.SetForegroundWindow(hwnd)
+        return True
+    except Exception:
+        return False
+
+
+def _force_show_window(frame: wx.Frame) -> None:
+    """Ensure the frame becomes visible even when launched with Win32 SW_HIDE."""
+    frame.Show(True)
+    if sys.platform == "win32":
+        try:
+            import ctypes
+
+            u32 = ctypes.windll.user32
+            hwnd = frame.GetHandle()
+            # Win32 ignores nCmdShow on the very first ShowWindow call when started
+            # with STARTUPINFO.wShowWindow = SW_HIDE (which KiCad sets for pythonw.exe).
+            # Calling ShowWindow a second time overrides SW_HIDE reliably.
+            u32.ShowWindow(hwnd, _SW_SHOW)
+            u32.SetForegroundWindow(hwnd)
+        except Exception:
+            pass
     frame.Raise()
     frame.SetFocus()
+
+
+def run_gui() -> None:
+    """Start the wxPython event loop for KiCad Toolkit."""
+    if _bring_existing_to_front():
+        return
+    app = wx.App(False)
+    frame = KiCadToolkitFrame()
+    _force_show_window(frame)
     app.MainLoop()
