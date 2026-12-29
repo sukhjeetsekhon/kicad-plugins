@@ -24,6 +24,15 @@ from .header_labels import (
     resolve_layers,
     strip_net_prefix,
 )
+from .jlc_cost import (
+    BomCostEstimate,
+    BomCostLine,
+    BomGroup,
+    ManualOverride,
+    compute_bom_cost_estimate,
+    export_estimate_csv,
+    group_bom_footprints,
+)
 from .rotate_in_place import (
     AngleMode,
     PivotMode,
@@ -34,9 +43,13 @@ from .rotate_in_place import (
 __all__ = [
     "AngleMode",
     "Axis",
+    "BomCostEstimate",
+    "BomCostLine",
+    "BomGroup",
     "LabelLayerMode",
     "LabelOrientationMode",
     "LabelSide",
+    "ManualOverride",
     "PairAnchor",
     "PairMode",
     "PairSide",
@@ -44,6 +57,7 @@ __all__ = [
     "ReferenceMode",
     "compute_align",
     "compute_align_and_distribute",
+    "compute_bom_cost_estimate",
     "compute_distribute",
     "compute_header_labels",
     "compute_pair_align",
@@ -51,6 +65,8 @@ __all__ = [
     "compute_pair_distribute",
     "compute_rotate_in_place",
     "default_labels_for_header",
+    "export_estimate_csv",
+    "group_bom_footprints",
     "is_unconnected_net",
     "label_group_name",
     "normalize_angle_deg",

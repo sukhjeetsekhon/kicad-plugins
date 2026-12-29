@@ -1,0 +1,248 @@
+"""Tool 4: JLCPCB BOM Cost Estimator.
+
+Groups PCB footprints by LCSC part number, applies quantity price breaks, adds
+Extended part feeder loading fees ($3.00 default per unique Extended part) and
+optional solder-joint placement fees, highlights low/out-of-stock parts, and
+exports clean CSV summaries.
+"""
+
+from __future__ import annotations
+
+import csv
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from pathlib import Path
+
+from ..core.jlc_client import JlcPartInfo
+from ..core.models import BomFootprint
+
+
+@dataclass(frozen=True)
+class ManualOverride:
+    """User-entered fallback/override for a specific LCSC part."""
+
+    unit_price: float | None = None
+    part_type: str | None = None  # "Basic", "Preferred", or "Extended"
+
+
+@dataclass(frozen=True)
+class BomGroup:
+    """Aggregated footprints sharing the same LCSC code."""
+
+    lcsc: str
+    value: str
+    references: tuple[str, ...]
+    item_ids: tuple[str, ...]
+    pads_per_board: int
+
+    @property
+    def qty_per_board(self) -> int:
+        return len(self.references)
+
+
+@dataclass(frozen=True)
+class BomCostLine:
+    """Cost breakdown for one unique LCSC line item."""
+
+    group: BomGroup
+    part_type: str
+    stock: int
+    total_qty: int
+    unit_price: float
+    parts_cost: float
+    feeder_fee: float
+    joint_fee: float
+    low_stock: bool
+    out_of_stock: bool
+
+    @property
+    def line_total(self) -> float:
+        return self.parts_cost + self.feeder_fee + self.joint_fee
+
+
+@dataclass(frozen=True)
+class BomCostEstimate:
+    """Full BOM cost estimate across all grouped LCSC parts."""
+
+    boards: int
+    lines: tuple[BomCostLine, ...]
+    missing_lcsc_refs: tuple[str, ...]
+    parts_subtotal: float
+    feeder_fee_total: float
+    extended_part_count: int
+    joint_fee_total: float
+    grand_total: float
+
+    @property
+    def per_board_cost(self) -> float:
+        return self.grand_total / self.boards if self.boards > 0 else 0.0
+
+
+def group_bom_footprints(
+    footprints: Sequence[BomFootprint],
+) -> tuple[list[BomGroup], list[str]]:
+    """Group BOM footprints by LCSC ID and collect refs missing an LCSC ID."""
+    grouped: dict[str, list[BomFootprint]] = {}
+    missing_refs: list[str] = []
+
+    for fp in footprints:
+        if fp.exclude_from_bom:
+            continue
+        code = fp.lcsc.strip().upper()
+        if not code:
+            missing_refs.append(fp.reference)
+            continue
+        grouped.setdefault(code, []).append(fp)
+
+    groups: list[BomGroup] = []
+    for code in sorted(grouped):
+        fps = sorted(grouped[code], key=lambda f: f.reference)
+        value = next((f.value for f in fps if f.value), "")
+        groups.append(
+            BomGroup(
+                lcsc=code,
+                value=value,
+                references=tuple(f.reference for f in fps),
+                item_ids=tuple(f.item_id for f in fps),
+                pads_per_board=sum(f.pad_count for f in fps),
+            )
+        )
+    missing_refs.sort()
+    return groups, missing_refs
+
+
+def compute_bom_cost_estimate(
+    groups: Sequence[BomGroup],
+    missing_lcsc_refs: Sequence[str],
+    part_info_map: Mapping[str, JlcPartInfo],
+    *,
+    boards: int = 5,
+    extended_fee: float = 3.00,
+    include_joint_fee: bool = False,
+    joint_rate: float = 0.0017,
+    overrides: Mapping[str, ManualOverride] | None = None,
+) -> BomCostEstimate:
+    """Compute the full JLCPCB BOM cost estimate for `boards` boards."""
+    qty_boards = max(1, int(boards))
+    override_map = overrides or {}
+    lines: list[BomCostLine] = []
+
+    parts_subtotal = 0.0
+    feeder_fee_total = 0.0
+    extended_count = 0
+    joint_fee_total = 0.0
+
+    for group in groups:
+        info = part_info_map.get(group.lcsc)
+        override = override_map.get(group.lcsc)
+        total_qty = group.qty_per_board * qty_boards
+
+        if override and override.part_type:
+            part_type = override.part_type
+        elif info is not None:
+            part_type = info.part_type
+        else:
+            part_type = "Unknown"
+
+        if override and override.unit_price is not None:
+            unit_price = override.unit_price
+        elif info is not None:
+            unit_price = info.unit_price_for_qty(total_qty)
+        else:
+            unit_price = 0.0
+
+        stock = info.stock if info is not None else 0
+        has_info = info is not None or (override is not None and override.unit_price is not None)
+        out_of_stock = has_info and info is not None and stock <= 0
+        low_stock = has_info and info is not None and 0 < stock < total_qty
+
+        parts_cost = unit_price * total_qty
+        is_extended = part_type == "Extended"
+        feeder_fee = extended_fee if is_extended else 0.0
+        joint_fee = (group.pads_per_board * qty_boards * joint_rate) if include_joint_fee else 0.0
+
+        if is_extended:
+            extended_count += 1
+        parts_subtotal += parts_cost
+        feeder_fee_total += feeder_fee
+        joint_fee_total += joint_fee
+
+        lines.append(
+            BomCostLine(
+                group=group,
+                part_type=part_type,
+                stock=stock,
+                total_qty=total_qty,
+                unit_price=unit_price,
+                parts_cost=parts_cost,
+                feeder_fee=feeder_fee,
+                joint_fee=joint_fee,
+                low_stock=low_stock,
+                out_of_stock=out_of_stock,
+            )
+        )
+
+    # Sort Extended items first so costly surprises stand out immediately.
+    rank = {"Extended": 0, "Unknown": 1, "Preferred": 2, "Basic": 3}
+    lines.sort(key=lambda ln: (rank.get(ln.part_type, 1), -ln.line_total, ln.group.lcsc))
+
+    grand_total = parts_subtotal + feeder_fee_total + joint_fee_total
+    return BomCostEstimate(
+        boards=qty_boards,
+        lines=tuple(lines),
+        missing_lcsc_refs=tuple(missing_lcsc_refs),
+        parts_subtotal=parts_subtotal,
+        feeder_fee_total=feeder_fee_total,
+        extended_part_count=extended_count,
+        joint_fee_total=joint_fee_total,
+        grand_total=grand_total,
+    )
+
+
+def export_estimate_csv(estimate: BomCostEstimate, path: Path) -> None:
+    """Write a clean CSV report of the JLCPCB BOM cost estimate."""
+    with path.open("w", newline="", encoding="utf-8") as fh:
+        writer = csv.writer(fh)
+        writer.writerow(
+            [
+                "LCSC",
+                "Value",
+                "References",
+                "Type",
+                "Stock",
+                "Qty/Board",
+                "Total Qty",
+                "Unit Price ($)",
+                "Parts Cost ($)",
+                "Feeder Fee ($)",
+                "Joint Fee ($)",
+                "Line Total ($)",
+            ]
+        )
+        for ln in estimate.lines:
+            writer.writerow(
+                [
+                    ln.group.lcsc,
+                    ln.group.value,
+                    " ".join(ln.group.references),
+                    ln.part_type,
+                    ln.stock,
+                    ln.group.qty_per_board,
+                    ln.total_qty,
+                    f"{ln.unit_price:.5f}",
+                    f"{ln.parts_cost:.4f}",
+                    f"{ln.feeder_fee:.2f}",
+                    f"{ln.joint_fee:.4f}",
+                    f"{ln.line_total:.4f}",
+                ]
+            )
+        writer.writerow([])
+        writer.writerow(["Boards", estimate.boards])
+        writer.writerow(["Parts Subtotal ($)", f"{estimate.parts_subtotal:.4f}"])
+        writer.writerow(["Extended Parts", estimate.extended_part_count])
+        writer.writerow(["Extended Feeder Fees ($)", f"{estimate.feeder_fee_total:.2f}"])
+        writer.writerow(["Joint Fees ($)", f"{estimate.joint_fee_total:.4f}"])
+        writer.writerow(["Estimated BOM Total ($)", f"{estimate.grand_total:.4f}"])
+        writer.writerow(["Per Board ($)", f"{estimate.per_board_cost:.4f}"])
+        if estimate.missing_lcsc_refs:
+            writer.writerow(["Missing LCSC Refs", " ".join(estimate.missing_lcsc_refs)])
