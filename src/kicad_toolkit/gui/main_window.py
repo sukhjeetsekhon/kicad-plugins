@@ -8,6 +8,7 @@ from .. import __version__
 from ..core.adapters import EditorAdapter, PcbIpcAdapter, SchematicAdapterStub
 from .align_panel import AlignDistributePanel
 from .header_labels_panel import HeaderLabelsPanel
+from .jlc_cost_panel import JlcCostPanel
 from .rotate_panel import RotateInPlacePanel
 
 # KiCad 9/10 reports "F.Silkscreen" / "B.Silkscreen" (include legacy "F.SilkS" / "B.SilkS" too).
@@ -94,9 +95,15 @@ class KiCadToolkitFrame(wx.Frame):
             get_adapter=self._get_active_adapter,
             set_status=self._set_status,
         )
+        self.jlc_cost_panel = JlcCostPanel(
+            self.notebook,
+            get_adapter=self._get_active_adapter,
+            set_status=self._set_status,
+        )
         self.notebook.AddPage(self.align_panel, "Align && Space")
         self.notebook.AddPage(self.rotate_panel, "Rotate In-Place")
         self.notebook.AddPage(self.labels_panel, "Pin Labels")
+        self.notebook.AddPage(self.jlc_cost_panel, "JLC Cost")
 
         root.Add(self.notebook, 1, wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM, 6)
         panel.SetSizer(root)
