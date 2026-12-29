@@ -143,3 +143,4 @@ class BomFootprint:
     lcsc: str
     pad_count: int
     exclude_from_bom: bool = False
+    side: str = "F"  # "F" (front/top) or "B" (back/bottom)

@@ -575,6 +575,9 @@ class PcbIpcAdapter:
                 ):
                     exclude = True
 
+            layer_val = str(getattr(fp, "layer", ""))
+            side = "B" if ("BL_B_" in layer_val or "B_Cu" in layer_val or "B.Cu" in layer_val) else "F"
+
             results.append(
                 BomFootprint(
                     item_id=fp_id,
@@ -583,6 +586,7 @@ class PcbIpcAdapter:
                     lcsc=lcsc,
                     pad_count=pad_count,
                     exclude_from_bom=exclude,
+                    side=side,
                 )
             )
         return results
