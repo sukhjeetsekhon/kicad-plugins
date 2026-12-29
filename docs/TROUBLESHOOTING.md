@@ -81,7 +81,12 @@ This file documents known bugs, environment quirks, and gotchas encountered whil
 
 ## 19. KiCad launches `pythonw.exe` with `SW_HIDE`, leaving window `vis=False`
 - **Symptom**: `EnumWindows` shows `KiCad Toolkit v0.6.x` exists and is running, but `IsWindowVisible` is `False` (never appears on screen).
-- **Fix**: Win32 ignores `nCmdShow` on the very first `ShowWindow()` call when a process is spawned with `STARTUPINFO.wShowWindow = SW_HIDE`. `_force_show_window()` calls `frame.Show(True)` followed by Win32 `ShowWindow(hwnd, SW_SHOW)` + `SetForegroundWindow(hwnd)`. `_bring_existing_to_front()` also prevents duplicate hidden/open instances.
+- **Fix**: Win32 ignores `nCmdShow` on the very first `ShowWindow()` call when a process is spawned with `STARTUPINFO.wShowWindow = SW_HIDE`. `_force_show_window()` calls `frame.Show(True)` followed by Win32 `ShowWindow(hwnd, SW_SHOW)` + `SetForegroundWindow(hwnd)`. `_bring_existing_to_front()` also prevents duplicate hidden/open instances (and skips hung windows via `SendMessageTimeoutW`).
+
+## 20. Windows 4 KB unread `stderr` pipe deadlock inside `wxStaticBoxSizer`
+- **Symptom**: Adding a 4th tab (`JlcCostPanel`) pushed `wxStaticBoxSizer` stderr notices over Windows' 4,096-byte anonymous pipe buffer. Because KiCad spawns `pythonw.exe` with an unread `stderr` pipe, `write(stderr)` blocked the UI thread forever (`SendMessageTimeoutW == 0`, `vis=False`) before `frame.Show()` was reached.
+- **Fix**: Call `wx.Log.EnableLogging(False)` and hold `_log_null = wx.LogNull()` in `run_gui()` so `stderr bytes=0` (proven with `subprocess.Popen(..., startupinfo=SW_HIDE, stdout=PIPE, stderr=PIPE)` → `vis=True responding=True stdout=0 stderr=0`).
+
 
 
 
