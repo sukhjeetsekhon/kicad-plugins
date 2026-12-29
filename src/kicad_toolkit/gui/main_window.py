@@ -10,7 +10,16 @@ from .align_panel import AlignDistributePanel
 from .header_labels_panel import HeaderLabelsPanel
 from .rotate_panel import RotateInPlacePanel
 
-_CLEAN_VIEW_LAYERS = ("F.SilkS", "B.SilkS", "F.Fab", "B.Fab")
+
+# KiCad 9/10 reports "F.Silkscreen" / "B.Silkscreen" (include legacy "F.SilkS" / "B.SilkS" too).
+_CLEAN_VIEW_LAYERS = (
+    "F.Silkscreen",
+    "B.Silkscreen",
+    "F.SilkS",
+    "B.SilkS",
+    "F.Fab",
+    "B.Fab",
+)
 
 
 class KiCadToolkitFrame(wx.Frame):
