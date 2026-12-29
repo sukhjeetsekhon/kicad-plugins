@@ -12,10 +12,12 @@ import wx.grid
 from ..core.adapters import EditorAdapter
 from ..core.jlc_client import JlcClient, JlcPartInfo
 from ..tools.jlc_cost import (
+    AssemblyTier,
     BomCostEstimate,
     BomGroup,
     ManualOverride,
     compute_bom_cost_estimate,
+    estimate_pcba_fees,
     export_estimate_csv,
     group_bom_footprints,
 )
@@ -49,6 +51,8 @@ class JlcCostPanel(wx.Panel):
         self._dnp_codes: set[str] = set()
         self._estimate: BomCostEstimate | None = None
         self._lookup_running = False
+        self._updating_fees = False
+        self._last_auto_key: tuple[AssemblyTier, int] | None = None
         self._build_ui()
 
     def _get_client(self) -> JlcClient:
@@ -69,7 +73,7 @@ class JlcCostPanel(wx.Panel):
 
         # Settings box
         opts_box = wx.StaticBoxSizer(wx.VERTICAL, self, label="Cost Options")
-        grid = wx.FlexGridSizer(rows=5, cols=2, vgap=5, hgap=8)
+        grid = wx.FlexGridSizer(rows=6, cols=2, vgap=5, hgap=8)
         grid.AddGrowableCol(1, 1)
 
         grid.Add(wx.StaticText(self, label="Boards:"), 0, wx.ALIGN_CENTER_VERTICAL)
@@ -86,9 +90,21 @@ class JlcCostPanel(wx.Panel):
         self.ext_fee_input = wx.TextCtrl(self, value="3.00")
         grid.Add(self.ext_fee_input, 1, wx.EXPAND)
 
+        grid.Add(wx.StaticText(self, label="Assembly tier:"), 0, wx.ALIGN_CENTER_VERTICAL)
+        self.tier_choice = wx.Choice(
+            self,
+            choices=[
+                "Auto (detect 1/2-sided)",
+                "Economic (1-sided)",
+                "Standard (1/2-sided)",
+            ],
+        )
+        self.tier_choice.SetSelection(0)
+        grid.Add(self.tier_choice, 1, wx.EXPAND)
+
         grid.Add(wx.StaticText(self, label="PCBA fees:"), 0, wx.ALIGN_CENTER_VERTICAL)
         pcba_flags = wx.BoxSizer(wx.HORIZONTAL)
-        self.pcba_fees_cb = wx.CheckBox(self, label="Economic PCBA")
+        self.pcba_fees_cb = wx.CheckBox(self, label="Include PCBA")
         self.pcba_fees_cb.SetValue(True)
         self.nitrogen_cb = wx.CheckBox(self, label="Nitrogen reflow")
         self.nitrogen_cb.SetValue(True)
@@ -164,6 +180,7 @@ class JlcCostPanel(wx.Panel):
         self.btn_refresh.Bind(wx.EVT_BUTTON, lambda _e: self._scan_board(force_refresh=True))
         self.boards_input.Bind(wx.EVT_TEXT, lambda _e: self._recalculate())
         self.ext_fee_input.Bind(wx.EVT_TEXT, lambda _e: self._recalculate())
+        self.tier_choice.Bind(wx.EVT_CHOICE, lambda _e: self._recalculate())
         self.pcba_fees_cb.Bind(wx.EVT_CHECKBOX, lambda _e: self._recalculate())
         self.nitrogen_cb.Bind(wx.EVT_CHECKBOX, lambda _e: self._recalculate())
         self.setup_fee_input.Bind(wx.EVT_TEXT, lambda _e: self._recalculate())
@@ -263,7 +280,44 @@ class JlcCostPanel(wx.Panel):
         note = f" ({failed} unavailable offline)" if failed else ""
         self._set_status(f"Updated {len(fetched)} JLCPCB part(s){note}.")
 
+    def _selected_tier(self) -> AssemblyTier:
+        return [
+            AssemblyTier.AUTO,
+            AssemblyTier.ECONOMIC,
+            AssemblyTier.STANDARD,
+        ][self.tier_choice.GetSelection()]
+
+    def _active_side_count(self) -> int:
+        sides = {
+            s
+            for grp in self._groups
+            if grp.lcsc.upper() not in self._dnp_codes
+            for s in grp.sides
+        }
+        return len(sides)
+
+    def _sync_auto_fees(self) -> None:
+        if not self._groups:
+            return
+        tier = self._selected_tier()
+        sides = self._active_side_count()
+        key = (tier, sides)
+        if key == self._last_auto_key:
+            return
+        self._last_auto_key = key
+        _label, setup, stencil, nitrogen = estimate_pcba_fees(tier, sides)
+        self._updating_fees = True
+        try:
+            self.setup_fee_input.SetValue(f"{setup:.2f}")
+            self.stencil_fee_input.SetValue(f"{stencil:.2f}")
+            self.nitrogen_fee_input.SetValue(f"{nitrogen:.2f}")
+        finally:
+            self._updating_fees = False
+
     def _recalculate(self) -> None:
+        if self._updating_fees:
+            return
+        self._sync_auto_fees()
         boards, ext_fee, setup_fee, stencil_fee, nitrogen_fee = self._parse_settings()
         est = compute_bom_cost_estimate(
             self._groups,
@@ -291,6 +345,7 @@ class JlcCostPanel(wx.Panel):
             f"SMT Joints: ${est.joint_fee_total:.2f}"
         )
         self.fees_summary_label.SetLabel(
+            f"{est.effective_tier} ({est.active_sides}-sided) — "
             f"Setup: ${est.setup_fee:.2f} | "
             f"Stencil: ${est.stencil_fee:.2f} | "
             f"Nitrogen: ${est.nitrogen_fee:.2f}"
