@@ -13,6 +13,8 @@ def test_schematic_adapter_stub_reports_unavailable() -> None:
     with pytest.raises(AdapterError):
         stub.get_selected_items()
     with pytest.raises(AdapterError):
+        stub.get_items_by_ids(["1"])
+    with pytest.raises(AdapterError):
         stub.apply_transforms([], "noop")
     with pytest.raises(AdapterError):
         stub.get_selected_header()
