@@ -192,8 +192,12 @@ def _bring_existing_to_front() -> bool:
             buf = ctypes.create_unicode_buffer(length + 1)
             u32.GetWindowTextW(hwnd, buf, length + 1)
             if buf.value.startswith(_TITLE_PREFIX):
-                found.append(hwnd)
-                return False
+                # Skip hung/unresponsive windows so we don't block on them.
+                res = wintypes.DWORD()
+                alive = u32.SendMessageTimeoutW(hwnd, 0, 0, 0, 2, 300, ctypes.byref(res))
+                if alive:
+                    found.append(hwnd)
+                    return False
             return True
 
         u32.EnumWindows(_enum_cb, 0)
@@ -201,9 +205,9 @@ def _bring_existing_to_front() -> bool:
             return False
         hwnd = found[0]
         if u32.IsIconic(hwnd):
-            u32.ShowWindow(hwnd, _SW_RESTORE)
+            u32.ShowWindowAsync(hwnd, _SW_RESTORE)
         else:
-            u32.ShowWindow(hwnd, _SW_SHOW)
+            u32.ShowWindowAsync(hwnd, _SW_SHOW)
         u32.SetForegroundWindow(hwnd)
         return True
     except Exception:
@@ -235,6 +239,11 @@ def run_gui() -> None:
     if _bring_existing_to_front():
         return
     app = wx.App(False)
+    # Suppress wxWidgets stderr warnings (e.g. wxStaticBoxSizer parent notices).
+    # KiCad spawns pythonw.exe with an unread 4 KB stderr pipe; exceeding it deadlocks
+    # the plugin UI thread before frame.Show() is ever reached.
+    wx.Log.EnableLogging(False)
+    _log_null = wx.LogNull()  # noqa: F841
     frame = KiCadToolkitFrame()
     _force_show_window(frame)
     app.MainLoop()
