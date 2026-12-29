@@ -54,6 +54,7 @@ class BomCostLine:
     joint_fee: float
     low_stock: bool
     out_of_stock: bool
+    dnp: bool = False
 
     @property
     def line_total(self) -> float:
@@ -72,6 +73,7 @@ class BomCostEstimate:
     extended_part_count: int
     joint_fee_total: float
     grand_total: float
+    dnp_count: int = 0
 
     @property
     def per_board_cost(self) -> float:
@@ -121,21 +123,25 @@ def compute_bom_cost_estimate(
     include_joint_fee: bool = False,
     joint_rate: float = 0.0017,
     overrides: Mapping[str, ManualOverride] | None = None,
+    dnp_codes: set[str] | frozenset[str] | None = None,
 ) -> BomCostEstimate:
     """Compute the full JLCPCB BOM cost estimate for `boards` boards."""
     qty_boards = max(1, int(boards))
     override_map = overrides or {}
+    dnp_set = {c.strip().upper() for c in (dnp_codes or set())}
     lines: list[BomCostLine] = []
 
     parts_subtotal = 0.0
     feeder_fee_total = 0.0
     extended_count = 0
     joint_fee_total = 0.0
+    dnp_count = 0
 
     for group in groups:
         info = part_info_map.get(group.lcsc)
         override = override_map.get(group.lcsc)
         total_qty = group.qty_per_board * qty_boards
+        is_dnp = group.lcsc.upper() in dnp_set
 
         if override and override.part_type:
             part_type = override.part_type
@@ -153,19 +159,26 @@ def compute_bom_cost_estimate(
 
         stock = info.stock if info is not None else 0
         has_info = info is not None or (override is not None and override.unit_price is not None)
-        out_of_stock = has_info and info is not None and stock <= 0
-        low_stock = has_info and info is not None and 0 < stock < total_qty
+        out_of_stock = not is_dnp and has_info and info is not None and stock <= 0
+        low_stock = not is_dnp and has_info and info is not None and 0 < stock < total_qty
 
-        parts_cost = unit_price * total_qty
-        is_extended = part_type == "Extended"
-        feeder_fee = extended_fee if is_extended else 0.0
-        joint_fee = (group.pads_per_board * qty_boards * joint_rate) if include_joint_fee else 0.0
-
-        if is_extended:
-            extended_count += 1
-        parts_subtotal += parts_cost
-        feeder_fee_total += feeder_fee
-        joint_fee_total += joint_fee
+        if is_dnp:
+            dnp_count += 1
+            parts_cost = 0.0
+            feeder_fee = 0.0
+            joint_fee = 0.0
+        else:
+            parts_cost = unit_price * total_qty
+            is_extended = part_type == "Extended"
+            feeder_fee = extended_fee if is_extended else 0.0
+            joint_fee = (
+                (group.pads_per_board * qty_boards * joint_rate) if include_joint_fee else 0.0
+            )
+            if is_extended:
+                extended_count += 1
+            parts_subtotal += parts_cost
+            feeder_fee_total += feeder_fee
+            joint_fee_total += joint_fee
 
         lines.append(
             BomCostLine(
@@ -179,12 +192,20 @@ def compute_bom_cost_estimate(
                 joint_fee=joint_fee,
                 low_stock=low_stock,
                 out_of_stock=out_of_stock,
+                dnp=is_dnp,
             )
         )
 
-    # Sort Extended items first so costly surprises stand out immediately.
+    # Sort placed Extended items first, then other placed parts, then DNP items.
     rank = {"Extended": 0, "Unknown": 1, "Preferred": 2, "Basic": 3}
-    lines.sort(key=lambda ln: (rank.get(ln.part_type, 1), -ln.line_total, ln.group.lcsc))
+    lines.sort(
+        key=lambda ln: (
+            1 if ln.dnp else 0,
+            rank.get(ln.part_type, 1),
+            -ln.line_total,
+            ln.group.lcsc,
+        )
+    )
 
     grand_total = parts_subtotal + feeder_fee_total + joint_fee_total
     return BomCostEstimate(
@@ -196,6 +217,7 @@ def compute_bom_cost_estimate(
         extended_part_count=extended_count,
         joint_fee_total=joint_fee_total,
         grand_total=grand_total,
+        dnp_count=dnp_count,
     )
 
 
@@ -205,6 +227,7 @@ def export_estimate_csv(estimate: BomCostEstimate, path: Path) -> None:
         writer = csv.writer(fh)
         writer.writerow(
             [
+                "Place",
                 "LCSC",
                 "Value",
                 "References",
@@ -222,6 +245,7 @@ def export_estimate_csv(estimate: BomCostEstimate, path: Path) -> None:
         for ln in estimate.lines:
             writer.writerow(
                 [
+                    "DNP" if ln.dnp else "Yes",
                     ln.group.lcsc,
                     ln.group.value,
                     " ".join(ln.group.references),
@@ -238,6 +262,7 @@ def export_estimate_csv(estimate: BomCostEstimate, path: Path) -> None:
             )
         writer.writerow([])
         writer.writerow(["Boards", estimate.boards])
+        writer.writerow(["DNP Parts", estimate.dnp_count])
         writer.writerow(["Parts Subtotal ($)", f"{estimate.parts_subtotal:.4f}"])
         writer.writerow(["Extended Parts", estimate.extended_part_count])
         writer.writerow(["Extended Feeder Fees ($)", f"{estimate.feeder_fee_total:.2f}"])
