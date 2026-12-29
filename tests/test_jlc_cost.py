@@ -11,6 +11,7 @@ from kicad_toolkit.core.jlc_client import (
     JlcPartInfo,
     PriceBreak,
     parse_jlcpcb_response,
+    parse_jlcpcb_search_results,
 )
 from kicad_toolkit.core.models import BomFootprint
 from kicad_toolkit.tools.jlc_cost import (
@@ -20,6 +21,7 @@ from kicad_toolkit.tools.jlc_cost import (
     estimate_pcba_fees,
     export_estimate_csv,
     group_bom_footprints,
+    rank_swap_candidates,
 )
 
 
@@ -292,3 +294,77 @@ def test_estimate_pcba_fees_auto_1_and_2_sided() -> None:
     )
     assert est_one.active_sides == 1
     assert est_one.effective_tier == "Economic"
+
+
+def test_parse_search_results_and_rank_swap_candidates() -> None:
+    raw = {
+        "success": True,
+        "code": 200,
+        "data": {
+            "componentPageInfo": {
+                "list": [
+                    {
+                        "componentCode": "C100",
+                        "componentModelEn": "BASIC-10K",
+                        "componentSpecificationEn": "0603",
+                        "componentLibraryType": "base",
+                        "stockCount": 10000,
+                        "componentPrices": [{"startNumber": 1, "endNumber": -1,
+                                             "productPrice": 0.01}],
+                    },
+                    {
+                        "componentCode": "C200",
+                        "componentModelEn": "OOS-BASIC",
+                        "componentSpecificationEn": "0603",
+                        "componentLibraryType": "base",
+                        "stockCount": 0,
+                        "componentPrices": [{"startNumber": 1, "endNumber": -1,
+                                             "productPrice": 0.001}],
+                    },
+                    {
+                        "componentCode": "C300",
+                        "componentModelEn": "PREF-10K",
+                        "componentSpecificationEn": "0603",
+                        "componentLibraryType": "expand",
+                        "preferredComponentFlag": True,
+                        "stockCount": 500,
+                        "componentPrices": [{"startNumber": 1, "endNumber": -1,
+                                             "productPrice": 0.02}],
+                    },
+                    {
+                        "componentCode": "C400",
+                        "componentModelEn": "EXT-10K",
+                        "componentSpecificationEn": "0603",
+                        "componentLibraryType": "expand",
+                        "preferredComponentFlag": False,
+                        "stockCount": 500,
+                        "componentPrices": [{"startNumber": 1, "endNumber": -1,
+                                             "productPrice": 0.01}],
+                    },
+                ]
+            }
+        },
+    }
+    parsed = parse_jlcpcb_search_results(raw)
+    assert len(parsed) == 4
+    assert parsed[0].package == "0603"
+    assert parsed[0].url.endswith("/C100.html")
+
+    groups, missing = group_bom_footprints(
+        [BomFootprint("1", "R1", "10k", "C999", pad_count=2)]
+    )
+    current = compute_bom_cost_estimate(
+        groups,
+        missing,
+        {"C999": JlcPartInfo("C999", part_type="Extended", stock=100, price_breaks=(
+            PriceBreak(1, None, 0.05),
+        ))},
+        boards=10,
+        extended_fee=3.00,
+    ).lines[0]
+
+    ranked = rank_swap_candidates(current, parsed)
+    # Excludes OOS (C200) and Extended (C400); Basic (C100) saves more than Preferred (C300).
+    assert [r.info.lcsc for r in ranked] == ["C100", "C300"]
+    # Current = 10 * 0.05 + 3.00 = 3.50; C100 = 10 * 0.01 = 0.10 -> savings = 3.40.
+    assert ranked[0].savings == pytest.approx(3.40)
