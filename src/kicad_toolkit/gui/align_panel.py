@@ -19,6 +19,7 @@ from ..tools.align_distribute import (
     compute_align_and_distribute,
     compute_distribute,
     compute_pair_align,
+    compute_pair_auto_layout,
     compute_pair_distribute,
 )
 from .icons import attach_icon
@@ -221,6 +222,21 @@ class AlignDistributePanel(wx.Panel):
         pair_space_row.Add(btn_pair_space_h, 1, wx.RIGHT, 6)
         pair_space_row.Add(btn_pair_space_v, 1)
         pair_box.Add(pair_space_row, 0, wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM, 4)
+
+        auto_row = wx.BoxSizer(wx.HORIZONTAL)
+        btn_auto_cols = wx.Button(self, label="Auto Columns")
+        btn_auto_rows = wx.Button(self, label="Auto Rows")
+        attach_icon(btn_auto_cols, "auto_cols")
+        attach_icon(btn_auto_rows, "auto_rows")
+        btn_auto_cols.SetToolTip(
+            "Align A & B columns, pair-align horizontally, and space pairs vertically"
+        )
+        btn_auto_rows.SetToolTip(
+            "Align A & B rows, pair-align vertically, and space pairs horizontally"
+        )
+        auto_row.Add(btn_auto_cols, 1, wx.RIGHT, 6)
+        auto_row.Add(btn_auto_rows, 1)
+        pair_box.Add(auto_row, 0, wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM, 4)
         root.Add(pair_box, 0, wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM, 8)
 
         btn_align_h.Bind(wx.EVT_BUTTON, lambda _e: self._run_align(Axis.HORIZONTAL))
@@ -240,6 +256,8 @@ class AlignDistributePanel(wx.Panel):
         btn_pair_v.Bind(wx.EVT_BUTTON, lambda _e: self._run_pair_align(Axis.VERTICAL))
         btn_pair_space_h.Bind(wx.EVT_BUTTON, lambda _e: self._run_pair_distribute(Axis.HORIZONTAL))
         btn_pair_space_v.Bind(wx.EVT_BUTTON, lambda _e: self._run_pair_distribute(Axis.VERTICAL))
+        btn_auto_cols.Bind(wx.EVT_BUTTON, lambda _e: self._run_pair_auto_layout(Axis.VERTICAL))
+        btn_auto_rows.Bind(wx.EVT_BUTTON, lambda _e: self._run_pair_auto_layout(Axis.HORIZONTAL))
 
         self.SetSizer(root)
 
@@ -472,6 +490,70 @@ class AlignDistributePanel(wx.Panel):
             if len(group_a) != len(group_b):
                 note = f" (paired {pair_count} of {len(group_a)}/{len(group_b)})"
             self._set_status(f"Spaced {pair_count} pair(s) {label} ({count} moved){note}.")
+        except Exception as exc:
+            self._set_status(str(exc))
+            wx.MessageBox(str(exc), "KiCad Toolkit", style=wx.ICON_WARNING, parent=self)
+
+    def _run_pair_auto_layout(self, axis: Axis) -> None:
+        if not self._group_a_ids or not self._group_b_ids:
+            self._set_status("Capture both Group A and Group B first.")
+            return
+
+        pair_gap_nm: int | None = None
+        if self.apply_gap_cb.GetValue():
+            pair_gap_nm = self._selected_spacing_nm()
+            if pair_gap_nm is None:
+                return
+
+        row_col_gap_nm = self._selected_pair_spacing_nm()
+        if row_col_gap_nm is None:
+            return
+
+        pair_mode = (
+            PairMode.REFERENCE_NUMBER
+            if self.pair_mode_choice.GetSelection() == 1
+            else PairMode.SPATIAL
+        )
+        pair_anchor = [
+            PairAnchor.GROUP_A,
+            PairAnchor.GROUP_B,
+            PairAnchor.MIDPOINT,
+        ][self.pair_anchor_choice.GetSelection()]
+        pair_side = [
+            PairSide.AUTO,
+            PairSide.BEFORE,
+            PairSide.AFTER,
+        ][self.pair_side_choice.GetSelection()]
+        anchor = self._selected_anchor()
+        ref_mode = self._selected_ref_mode()
+
+        mode_label = "Auto Columns" if axis is Axis.VERTICAL else "Auto Rows"
+        desc = f"KiCad Toolkit: {mode_label} (Group A & B)"
+        try:
+            adapter = self._get_adapter()
+            group_a = adapter.get_items_by_ids(self._group_a_ids)
+            group_b = adapter.get_items_by_ids(self._group_b_ids)
+            if not group_a or not group_b:
+                self._set_status("Could not find stored Group A or Group B footprints on board.")
+                return
+
+            transforms = compute_pair_auto_layout(
+                group_a,
+                group_b,
+                axis=axis,
+                pair_mode=pair_mode,
+                pair_anchor=pair_anchor,
+                pair_side=pair_side,
+                anchor=anchor,
+                ref_mode=ref_mode,
+                pair_gap_nm=pair_gap_nm,
+                row_col_gap_nm=row_col_gap_nm,
+            )
+            count = adapter.apply_transforms(transforms, desc)
+            pair_count = min(len(group_a), len(group_b))
+            self._set_status(
+                f"{mode_label}: laid out {pair_count} pair(s) ({count} footprint(s) updated)."
+            )
         except Exception as exc:
             self._set_status(str(exc))
             wx.MessageBox(str(exc), "KiCad Toolkit", style=wx.ICON_WARNING, parent=self)
