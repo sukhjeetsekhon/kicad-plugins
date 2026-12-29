@@ -34,8 +34,10 @@ class AlignDistributePanel(wx.Panel):
         super().__init__(parent)
         self._get_adapter = get_adapter
         self._set_status = set_status
-        self._group_a: list[ItemSnapshot] = []
-        self._group_b: list[ItemSnapshot] = []
+        self._group_a_ids: list[str] = []
+        self._group_a_refs: list[str] = []
+        self._group_b_ids: list[str] = []
+        self._group_b_refs: list[str] = []
         self._build_ui()
 
     def _build_ui(self) -> None:
@@ -43,8 +45,20 @@ class AlignDistributePanel(wx.Panel):
 
         # Reference mode & Anchor
         opts_box = wx.StaticBoxSizer(wx.VERTICAL, self, label="Options")
-        grid = wx.FlexGridSizer(rows=3, cols=2, vgap=6, hgap=8)
+        grid = wx.FlexGridSizer(rows=4, cols=2, vgap=6, hgap=8)
         grid.AddGrowableCol(1, 1)
+
+        grid.Add(wx.StaticText(self, label="Target:"), 0, wx.ALIGN_CENTER_VERTICAL)
+        self.target_choice = wx.Choice(
+            self,
+            choices=[
+                "Live selection",
+                "Group A",
+                "Group B",
+            ],
+        )
+        self.target_choice.SetSelection(0)
+        grid.Add(self.target_choice, 1, wx.EXPAND)
 
         grid.Add(wx.StaticText(self, label="Anchor:"), 0, wx.ALIGN_CENTER_VERTICAL)
         self.anchor_choice = wx.Choice(
@@ -199,12 +213,27 @@ class AlignDistributePanel(wx.Panel):
         unit = [Unit.MM, Unit.MIL, Unit.IN][self.unit_choice.GetSelection()]
         return to_nm(value, unit)
 
+    def _get_target_items(self, adapter: EditorAdapter) -> tuple[list[ItemSnapshot], str]:
+        idx = self.target_choice.GetSelection()
+        if idx == 1:
+            if not self._group_a_ids:
+                return [], "Group A is empty. Set Group A first."
+            return adapter.get_items_by_ids(self._group_a_ids), "Group A"
+        if idx == 2:
+            if not self._group_b_ids:
+                return [], "Group B is empty. Set Group B first."
+            return adapter.get_items_by_ids(self._group_b_ids), "Group B"
+        return adapter.get_selected_items(), "selection"
+
     def _execute(self, fn: Callable, description: str) -> None:
         try:
             adapter = self._get_adapter()
-            items = adapter.get_selected_items()
+            items, label = self._get_target_items(adapter)
             if len(items) < 2:
-                self._set_status("Select at least 2 footprints first.")
+                if label.endswith("first."):
+                    self._set_status(label)
+                else:
+                    self._set_status(f"Need at least 2 footprints in {label}.")
                 return
             transforms = fn(items)
             count = adapter.apply_transforms(transforms, description)
@@ -213,10 +242,19 @@ class AlignDistributePanel(wx.Panel):
             self._set_status(str(exc))
             wx.MessageBox(str(exc), "KiCad Toolkit", style=wx.ICON_WARNING, parent=self)
 
+    @staticmethod
+    def _format_group(name: str, refs: list[str]) -> str:
+        if not refs:
+            return f"Group {name}: 0"
+        shown = ", ".join(refs[:4])
+        if len(refs) > 4:
+            shown += ", ..."
+        return f"Group {name}: {len(refs)} ({shown})"
+
     def _update_group_label(self) -> None:
-        self.group_status.SetLabel(
-            f"Group A: {len(self._group_a)} | Group B: {len(self._group_b)}"
-        )
+        a = self._format_group("A", self._group_a_refs)
+        b = self._format_group("B", self._group_b_refs)
+        self.group_status.SetLabel(f"{a} | {b}")
 
     def _capture_group(self, which: str) -> None:
         try:
@@ -226,23 +264,31 @@ class AlignDistributePanel(wx.Panel):
             wx.MessageBox(str(exc), "KiCad Toolkit", style=wx.ICON_WARNING, parent=self)
             return
         if not items:
-            self._set_status(f"Select at least 1 footprint before setting Group {which}.")
+            self._set_status(
+                f"Select at least 1 footprint (or PCB group) before setting Group {which}."
+            )
             return
+        ids = [i.item_id for i in items]
+        refs = [i.reference for i in items]
         if which == "A":
-            self._group_a = list(items)
+            self._group_a_ids = ids
+            self._group_a_refs = refs
         else:
-            self._group_b = list(items)
+            self._group_b_ids = ids
+            self._group_b_refs = refs
         self._update_group_label()
         self._set_status(f"Captured {len(items)} footprint(s) into Group {which}.")
 
     def _clear_groups(self, _event: wx.Event) -> None:
-        self._group_a = []
-        self._group_b = []
+        self._group_a_ids = []
+        self._group_a_refs = []
+        self._group_b_ids = []
+        self._group_b_refs = []
         self._update_group_label()
         self._set_status("Cleared Group A and Group B.")
 
     def _run_pair_align(self, axis: Axis) -> None:
-        if not self._group_a or not self._group_b:
+        if not self._group_a_ids or not self._group_b_ids:
             self._set_status("Capture both Group A and Group B first.")
             return
 
@@ -269,24 +315,31 @@ class AlignDistributePanel(wx.Panel):
         ][self.pair_side_choice.GetSelection()]
         ref_mode = self._selected_ref_mode()
 
-        transforms = compute_pair_align(
-            self._group_a,
-            self._group_b,
-            axis=axis,
-            pair_mode=pair_mode,
-            pair_anchor=pair_anchor,
-            pair_side=pair_side,
-            ref_mode=ref_mode,
-            gap_nm=gap_nm,
-        )
-        pair_count = min(len(self._group_a), len(self._group_b))
-        label = "horizontally" if axis is Axis.HORIZONTAL else "vertically"
-        desc = f"KiCad Toolkit: Pair align {pair_count} pair(s) {label}"
         try:
-            count = self._get_adapter().apply_transforms(transforms, desc)
+            adapter = self._get_adapter()
+            group_a = adapter.get_items_by_ids(self._group_a_ids)
+            group_b = adapter.get_items_by_ids(self._group_b_ids)
+            if not group_a or not group_b:
+                self._set_status("Could not find stored Group A or Group B footprints on board.")
+                return
+
+            transforms = compute_pair_align(
+                group_a,
+                group_b,
+                axis=axis,
+                pair_mode=pair_mode,
+                pair_anchor=pair_anchor,
+                pair_side=pair_side,
+                ref_mode=ref_mode,
+                gap_nm=gap_nm,
+            )
+            pair_count = min(len(group_a), len(group_b))
+            label = "horizontally" if axis is Axis.HORIZONTAL else "vertically"
+            desc = f"KiCad Toolkit: Pair align {pair_count} pair(s) {label}"
+            count = adapter.apply_transforms(transforms, desc)
             note = ""
-            if len(self._group_a) != len(self._group_b):
-                note = f" (paired {pair_count} of {len(self._group_a)}/{len(self._group_b)})"
+            if len(group_a) != len(group_b):
+                note = f" (paired {pair_count} of {len(group_a)}/{len(group_b)})"
             self._set_status(f"Pair aligned {pair_count} pair(s) ({count} moved){note}.")
         except Exception as exc:
             self._set_status(str(exc))

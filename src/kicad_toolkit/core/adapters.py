@@ -38,6 +38,10 @@ class EditorAdapter(Protocol):
         """Return snapshots of currently selected footprints/symbols."""
         ...
 
+    def get_items_by_ids(self, item_ids: Sequence[str]) -> list[ItemSnapshot]:
+        """Return fresh snapshots for the given item IDs."""
+        ...
+
     def apply_transforms(self, transforms: Sequence[ItemTransform], description: str) -> int:
         """Apply position/orientation transforms in a single undoable commit.
 
@@ -74,6 +78,11 @@ class SchematicAdapterStub:
         raise AdapterError(
             "Live Schematic Editor editing is not yet available via the KiCad IPC API. "
             "Use the PCB Editor tab for now."
+        )
+
+    def get_items_by_ids(self, item_ids: Sequence[str]) -> list[ItemSnapshot]:
+        raise AdapterError(
+            "Live Schematic Editor editing is not yet available via the KiCad IPC API."
         )
 
     def apply_transforms(self, transforms: Sequence[ItemTransform], description: str) -> int:
@@ -142,18 +151,37 @@ class PcbIpcAdapter:
             self._kicad = None
             raise AdapterError(f"Could not access active PCB board: {exc}") from exc
 
-    def get_selected_items(self) -> list[ItemSnapshot]:
-        board = self._get_board()
-        from kipy.board_types import FootprintInstance
+    def _expand_footprints(self, board, items) -> list:
+        """Recursively expand FootprintInstance and Group items into unique footprints."""
+        from kipy.board_types import FootprintInstance, Group
 
-        try:
-            selection = board.get_selection(types=[FootprintInstance])
-        except TypeError:
-            selection = [
-                item for item in board.get_selection() if isinstance(item, FootprintInstance)
-            ]
+        footprints = []
+        seen_fp_ids: set[str] = set()
+        seen_group_ids: set[str] = set()
+        stack = list(items)
 
-        footprints = list(selection)
+        while stack:
+            item = stack.pop(0)
+            if isinstance(item, FootprintInstance):
+                fp_id = str(item.id.value)
+                if fp_id not in seen_fp_ids:
+                    seen_fp_ids.add(fp_id)
+                    footprints.append(item)
+            elif isinstance(item, Group):
+                gid = str(item.id.value)
+                if gid in seen_group_ids:
+                    continue
+                seen_group_ids.add(gid)
+                members = None
+                try:
+                    members = board.get_items_in_group(item)
+                except Exception:
+                    members = getattr(item, "items", None)
+                if members:
+                    stack.extend(members)
+        return footprints
+
+    def _snapshot_footprints(self, board, footprints) -> list[ItemSnapshot]:
         if not footprints:
             return []
 
@@ -203,6 +231,24 @@ class PcbIpcAdapter:
                 )
             )
         return snapshots
+
+    def get_selected_items(self) -> list[ItemSnapshot]:
+        board = self._get_board()
+        selection = board.get_selection()
+        footprints = self._expand_footprints(board, selection)
+        return self._snapshot_footprints(board, footprints)
+
+    def get_items_by_ids(self, item_ids: Sequence[str]) -> list[ItemSnapshot]:
+        if not item_ids:
+            return []
+        board = self._get_board()
+        wanted = set(item_ids)
+        try:
+            all_fps = board.get_footprints()
+        except Exception:
+            all_fps = []
+        matched = [fp for fp in all_fps if str(fp.id.value) in wanted]
+        return self._snapshot_footprints(board, matched)
 
     def apply_transforms(self, transforms: Sequence[ItemTransform], description: str) -> int:
         if not transforms:
