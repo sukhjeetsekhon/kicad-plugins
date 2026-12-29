@@ -11,6 +11,7 @@ from typing import Protocol
 
 from .models import (
     BoardTextSpec,
+    BomFootprint,
     BoundingBox,
     HeaderSnapshot,
     ItemSnapshot,
@@ -74,6 +75,14 @@ class EditorAdapter(Protocol):
         """Set the visible board layers in the active editor viewport."""
         ...
 
+    def get_bom_footprints(self) -> list[BomFootprint]:
+        """Return BOM metadata (ref, value, LCSC ID, pad count) for all footprints."""
+        ...
+
+    def select_items_by_ids(self, item_ids: Sequence[str]) -> int:
+        """Select the specified footprints on the active PCB canvas."""
+        ...
+
 
 class SchematicAdapterStub:
     """Placeholder adapter for future KiCad Schematic Editor support."""
@@ -119,6 +128,16 @@ class SchematicAdapterStub:
         )
 
     def set_visible_layers(self, layer_names: Sequence[str]) -> None:
+        raise AdapterError(
+            "Live Schematic Editor editing is not yet available via the KiCad IPC API."
+        )
+
+    def get_bom_footprints(self) -> list[BomFootprint]:
+        raise AdapterError(
+            "Live Schematic Editor editing is not yet available via the KiCad IPC API."
+        )
+
+    def select_items_by_ids(self, item_ids: Sequence[str]) -> int:
         raise AdapterError(
             "Live Schematic Editor editing is not yet available via the KiCad IPC API."
         )
@@ -504,3 +523,82 @@ class PcbIpcAdapter:
             board.set_visible_layers(layer_ids)
         except Exception as exc:
             raise AdapterError(f"Could not update visible layers: {exc}") from exc
+
+    def get_bom_footprints(self) -> list[BomFootprint]:
+        board = self._get_board()
+        lcsc_keys = ("lcsc", "lcsc part", "lcsc#", "lcsc_part", "jlcpcb", "part number")
+        try:
+            footprints = board.get_footprints()
+        except Exception as exc:
+            raise AdapterError(f"Could not read board footprints: {exc}") from exc
+
+        results: list[BomFootprint] = []
+        for fp in footprints:
+            fp_id = str(fp.id.value)
+            try:
+                ref = str(fp.reference_field.text.value)
+            except Exception:
+                ref = fp_id
+            try:
+                value = str(fp.value_field.text.value)
+            except Exception:
+                value = ""
+
+            lcsc = ""
+            try:
+                for item in getattr(fp, "texts_and_fields", ()):
+                    name = str(getattr(item, "name", "") or "").strip().lower()
+                    if name in lcsc_keys:
+                        text_obj = getattr(item, "text", None)
+                        raw = str(getattr(text_obj, "value", "") or "").strip().upper()
+                        if raw:
+                            lcsc = raw
+                            break
+            except Exception:
+                pass
+
+            pad_count = 0
+            try:
+                definition = getattr(fp, "definition", None)
+                if definition is not None and hasattr(definition, "pads"):
+                    pad_count = len(list(definition.pads))
+                elif hasattr(fp, "pads"):
+                    pad_count = len(list(fp.pads))
+            except Exception:
+                pad_count = 0
+
+            exclude = bool(getattr(fp, "exclude_from_bom", False))
+            attrs = getattr(fp, "attributes", None)
+            if attrs is not None:
+                if bool(getattr(attrs, "exclude_from_bom", False)) or bool(
+                    getattr(attrs, "do_not_populate", False)
+                ):
+                    exclude = True
+
+            results.append(
+                BomFootprint(
+                    item_id=fp_id,
+                    reference=ref,
+                    value=value,
+                    lcsc=lcsc,
+                    pad_count=pad_count,
+                    exclude_from_bom=exclude,
+                )
+            )
+        return results
+
+    def select_items_by_ids(self, item_ids: Sequence[str]) -> int:
+        if not item_ids:
+            return 0
+        board = self._get_board()
+        wanted = set(item_ids)
+        try:
+            all_fps = board.get_footprints()
+            targets = [fp for fp in all_fps if str(fp.id.value) in wanted]
+            if not targets:
+                return 0
+            board.clear_selection()
+            board.add_to_selection(targets)
+            return len(targets)
+        except Exception as exc:
+            raise AdapterError(f"Could not select footprints on PCB: {exc}") from exc

@@ -9,6 +9,7 @@ from .adapters import (
 from .models import (
     Anchor,
     BoardTextSpec,
+    BomFootprint,
     BoundingBox,
     HeaderSnapshot,
     ItemSnapshot,
@@ -24,6 +25,7 @@ __all__ = [
     "AdapterError",
     "Anchor",
     "BoardTextSpec",
+    "BomFootprint",
     "BoundingBox",
     "EditorAdapter",
     "HeaderSnapshot",

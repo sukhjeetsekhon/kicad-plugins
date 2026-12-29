@@ -131,3 +131,15 @@ class BoardTextSpec:
     thickness_nm: int
     justify: TextJustify = TextJustify.LEFT
     mirrored: bool = False
+
+
+@dataclass(frozen=True)
+class BomFootprint:
+    """Snapshot of a PCB footprint for BOM/cost estimation."""
+
+    item_id: str
+    reference: str
+    value: str
+    lcsc: str
+    pad_count: int
+    exclude_from_bom: bool = False
