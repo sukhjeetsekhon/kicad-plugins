@@ -66,6 +66,14 @@ class EditorAdapter(Protocol):
         """
         ...
 
+    def get_visible_layers(self) -> list[str]:
+        """Return names of currently visible board layers (e.g. 'F.SilkS')."""
+        ...
+
+    def set_visible_layers(self, layer_names: Sequence[str]) -> None:
+        """Set the visible board layers in the active editor viewport."""
+        ...
+
 
 class SchematicAdapterStub:
     """Placeholder adapter for future KiCad Schematic Editor support."""
@@ -101,6 +109,16 @@ class SchematicAdapterStub:
         description: str,
         replace_group_name: str | None = None,
     ) -> int:
+        raise AdapterError(
+            "Live Schematic Editor editing is not yet available via the KiCad IPC API."
+        )
+
+    def get_visible_layers(self) -> list[str]:
+        raise AdapterError(
+            "Live Schematic Editor editing is not yet available via the KiCad IPC API."
+        )
+
+    def set_visible_layers(self, layer_names: Sequence[str]) -> None:
         raise AdapterError(
             "Live Schematic Editor editing is not yet available via the KiCad IPC API."
         )
@@ -466,3 +484,23 @@ class PcbIpcAdapter:
         except Exception:
             # Older kipy builds may not expose Group; labels are still created cleanly.
             pass
+
+    def get_visible_layers(self) -> list[str]:
+        board = self._get_board()
+        try:
+            layers = board.get_visible_layers()
+            return [board.get_layer_name(layer) for layer in layers]
+        except Exception as exc:
+            raise AdapterError(f"Could not read visible layers: {exc}") from exc
+
+    def set_visible_layers(self, layer_names: Sequence[str]) -> None:
+        board = self._get_board()
+        try:
+            layer_ids = []
+            for name in layer_names:
+                lid = board.get_layer_by_name(name)
+                if lid is not None:
+                    layer_ids.append(lid)
+            board.set_visible_layers(layer_ids)
+        except Exception as exc:
+            raise AdapterError(f"Could not update visible layers: {exc}") from exc
