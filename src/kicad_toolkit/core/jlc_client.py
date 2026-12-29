@@ -40,6 +40,9 @@ class JlcPartInfo:
     stock: int = 0
     price_breaks: tuple[PriceBreak, ...] = ()
     description: str = ""
+    package: str = ""
+    category: str = ""
+    url: str = ""
 
     @property
     def has_feeder_fee(self) -> bool:
@@ -60,30 +63,10 @@ class JlcPartInfo:
         return chosen
 
 
-def parse_jlcpcb_response(lcsc_code: str, raw: Mapping[str, Any]) -> JlcPartInfo | None:
-    """Parse raw JSON returned by JLCPCB's `selectSmtComponentList` endpoint."""
-    if not isinstance(raw, Mapping) or raw.get("success") is False:
-        return None
-    if raw.get("code", 200) != 200:
-        return None
-
-    page_info = (raw.get("data") or {}).get("componentPageInfo") or {}
-    items = page_info.get("list") or []
-    wanted = lcsc_code.strip().upper()
-
-    match = None
-    for item in items:
-        code = str(item.get("componentCode", "")).strip().upper()
-        if code == wanted:
-            match = item
-            break
-    if match is None and items:
-        match = items[0]
-    if match is None:
-        return None
-
-    lib_type = str(match.get("componentLibraryType", "")).strip().lower()
-    is_preferred = bool(match.get("preferredComponentFlag"))
+def _parse_item(item: Mapping[str, Any]) -> JlcPartInfo:
+    code = str(item.get("componentCode", "")).strip().upper()
+    lib_type = str(item.get("componentLibraryType", "")).strip().lower()
+    is_preferred = bool(item.get("preferredComponentFlag"))
     if lib_type == "base":
         part_type = "Basic"
     elif is_preferred:
@@ -92,7 +75,7 @@ def parse_jlcpcb_response(lcsc_code: str, raw: Mapping[str, Any]) -> JlcPartInfo
         part_type = "Extended"
 
     breaks: list[PriceBreak] = []
-    for entry in match.get("componentPrices") or []:
+    for entry in item.get("componentPrices") or []:
         try:
             start = int(entry.get("startNumber", 1) or 1)
             end_raw = entry.get("endNumber")
@@ -102,14 +85,44 @@ def parse_jlcpcb_response(lcsc_code: str, raw: Mapping[str, Any]) -> JlcPartInfo
         except (TypeError, ValueError):
             continue
 
+    url = str(item.get("lcscGoodsUrl") or "")
+    if not url and code and not code.startswith("C99"):
+        url = f"https://www.lcsc.com/product-detail/{code}.html"
+
     return JlcPartInfo(
-        lcsc=wanted,
-        model=str(match.get("componentModelEn", "") or ""),
+        lcsc=code,
+        model=str(item.get("componentModelEn", "") or ""),
         part_type=part_type,
-        stock=int(match.get("stockCount", 0) or 0),
+        stock=int(item.get("stockCount", 0) or 0),
         price_breaks=tuple(breaks),
-        description=str(match.get("describe", "") or ""),
+        description=str(item.get("describe", "") or ""),
+        package=str(item.get("componentSpecificationEn", "") or ""),
+        category=str(item.get("componentTypeEn", "") or ""),
+        url=url,
     )
+
+
+def parse_jlcpcb_search_results(raw: Mapping[str, Any]) -> list[JlcPartInfo]:
+    """Parse all matching components from a JLCPCB `selectSmtComponentList` response."""
+    if not isinstance(raw, Mapping) or raw.get("success") is False:
+        return []
+    if raw.get("code", 200) != 200:
+        return []
+    page_info = (raw.get("data") or {}).get("componentPageInfo") or {}
+    items = page_info.get("list") or []
+    return [_parse_item(item) for item in items if isinstance(item, Mapping)]
+
+
+def parse_jlcpcb_response(lcsc_code: str, raw: Mapping[str, Any]) -> JlcPartInfo | None:
+    """Parse a single target part from JLCPCB's `selectSmtComponentList` endpoint."""
+    results = parse_jlcpcb_search_results(raw)
+    if not results:
+        return None
+    wanted = lcsc_code.strip().upper()
+    for info in results:
+        if info.lcsc == wanted:
+            return info
+    return results[0]
 
 
 def _info_to_dict(info: JlcPartInfo) -> dict[str, Any]:
@@ -133,6 +146,9 @@ def _dict_to_info(data: Mapping[str, Any]) -> JlcPartInfo:
         stock=int(data.get("stock", 0)),
         price_breaks=breaks,
         description=str(data.get("description", "")),
+        package=str(data.get("package", "")),
+        category=str(data.get("category", "")),
+        url=str(data.get("url", "")),
     )
 
 
@@ -197,3 +213,38 @@ class JlcClient:
             self._cache[code] = info
             self._save_cache()
         return info
+
+    def search_basic_alternatives(self, keyword: str, page_size: int = 15) -> list[JlcPartInfo]:
+        """Search JLCPCB for Basic (and Preferred Extended) alternatives matching `keyword`."""
+        query = keyword.strip()
+        if not query:
+            return []
+
+        results_by_code: dict[str, JlcPartInfo] = {}
+        # Query Basic ("base") first, then general search to catch Preferred Extended too.
+        queries = [
+            {"keyword": query, "currentPage": 1, "pageSize": page_size,
+             "componentLibraryType": "base"},
+            {"keyword": query, "currentPage": 1, "pageSize": page_size},
+        ]
+        for body in queries:
+            req = urllib.request.Request(
+                JLCPCB_SEARCH_API,
+                data=json.dumps(body).encode("utf-8"),
+                headers={
+                    "User-Agent": _USER_AGENT,
+                    "Content-Type": "application/json",
+                    "Origin": "https://jlcpcb.com",
+                    "Referer": "https://jlcpcb.com/parts",
+                },
+            )
+            try:
+                with urllib.request.urlopen(req, timeout=self._timeout_s) as resp:
+                    raw = json.loads(resp.read().decode("utf-8"))
+            except (urllib.error.HTTPError, urllib.error.URLError, TimeoutError,
+                    json.JSONDecodeError):
+                continue
+            for item in parse_jlcpcb_search_results(raw):
+                if item.part_type in ("Basic", "Preferred") and item.lcsc not in results_by_code:
+                    results_by_code[item.lcsc] = item
+        return list(results_by_code.values())
