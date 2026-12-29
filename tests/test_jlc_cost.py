@@ -212,3 +212,56 @@ def test_dnp_excludes_extended_feeder_fee_and_basic_cost(tmp_path) -> None:
     text = csv_path.read_text(encoding="utf-8")
     assert "DNP" in text
     assert "DNP Parts,1" in text
+
+
+def test_economic_pcba_fees_and_all_dnp_zeroes_fixed_fees(tmp_path) -> None:
+    groups, missing = group_bom_footprints(
+        [BomFootprint("1", "R1", "10k", "C25804", pad_count=48)]
+    )
+    part_map = {
+        "C25804": JlcPartInfo(
+            "C25804",
+            part_type="Basic",
+            stock=1000,
+            price_breaks=(PriceBreak(1, None, 0.20),),
+        ),
+    }
+    est = compute_bom_cost_estimate(
+        groups,
+        missing,
+        part_map,
+        boards=5,
+        include_joint_fee=True,
+        joint_rate=0.0017,
+        include_pcba_fees=True,
+        setup_fee=8.24,
+        stencil_fee=1.55,
+        include_nitrogen_fee=True,
+        nitrogen_fee=0.91,
+    )
+    assert est.parts_subtotal == pytest.approx(1.00)
+    assert est.joint_fee_total == pytest.approx(0.408)
+    assert est.setup_fee == pytest.approx(8.24)
+    assert est.stencil_fee == pytest.approx(1.55)
+    assert est.nitrogen_fee == pytest.approx(0.91)
+    assert est.grand_total == pytest.approx(12.108)
+
+    csv_path = tmp_path / "pcba.csv"
+    export_estimate_csv(est, csv_path)
+    csv_text = csv_path.read_text(encoding="utf-8")
+    assert "Setup Fee ($),8.24" in csv_text
+    assert "Stencil Fee ($),1.55" in csv_text
+    assert "Nitrogen Reflow Fee ($),0.91" in csv_text
+
+    # When every part is marked DNP, fixed PCBA fees drop to $0.00.
+    empty_est = compute_bom_cost_estimate(
+        groups,
+        missing,
+        part_map,
+        boards=5,
+        include_joint_fee=True,
+        include_pcba_fees=True,
+        include_nitrogen_fee=True,
+        dnp_codes={"C25804"},
+    )
+    assert empty_est.grand_total == pytest.approx(0.0)

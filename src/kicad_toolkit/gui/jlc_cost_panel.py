@@ -96,7 +96,11 @@ class JlcCostPanel(wx.Panel):
         pcba_flags.Add(self.nitrogen_cb, 0)
         grid.Add(pcba_flags, 1, wx.ALIGN_CENTER_VERTICAL)
 
-        grid.Add(wx.StaticText(self, label="Setup / Stencil / N2 ($):"), 0, wx.ALIGN_CENTER_VERTICAL)
+        grid.Add(
+            wx.StaticText(self, label="Setup / Stencil / N2 ($):"),
+            0,
+            wx.ALIGN_CENTER_VERTICAL,
+        )
         fees_row = wx.BoxSizer(wx.HORIZONTAL)
         self.setup_fee_input = wx.TextCtrl(self, value="8.24", size=(52, -1))
         self.stencil_fee_input = wx.TextCtrl(self, value="1.55", size=(52, -1))
