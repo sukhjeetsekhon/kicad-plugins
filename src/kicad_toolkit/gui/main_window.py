@@ -11,6 +11,9 @@ from .header_labels_panel import HeaderLabelsPanel
 from .rotate_panel import RotateInPlacePanel
 
 
+_CLEAN_VIEW_LAYERS = ("F.SilkS", "B.SilkS", "F.Fab", "B.Fab")
+
+
 class KiCadToolkitFrame(wx.Frame):
     """Extensible tabbed floating tool palette."""
 
@@ -19,14 +22,18 @@ class KiCadToolkitFrame(wx.Frame):
             parent,
             title=f"KiCad Toolkit v{__version__}",
             style=wx.DEFAULT_FRAME_STYLE | wx.STAY_ON_TOP,
-            size=(450, 700),
+            size=(450, 730),
         )
-        self.SetMinSize((400, 600))
+        self.SetMinSize((400, 620))
         self._adapters: list[EditorAdapter] = [
             PcbIpcAdapter(),
             SchematicAdapterStub(),
         ]
+        # Tracks which Clean View layers were originally visible before hiding.
+        self._hidden_layers_backup: list[str] | None = None
+        self._clean_view_adapter: EditorAdapter | None = None
         self._build_ui()
+        self.Bind(wx.EVT_CLOSE, self._on_close)
         self.CentreOnScreen()
 
     def _get_active_adapter(self) -> EditorAdapter:
@@ -52,7 +59,14 @@ class KiCadToolkitFrame(wx.Frame):
         self.pin_checkbox = wx.CheckBox(panel, label="On top")
         self.pin_checkbox.SetValue(True)
         self.pin_checkbox.Bind(wx.EVT_CHECKBOX, self._on_toggle_on_top)
-        header.Add(self.pin_checkbox, 0, wx.ALIGN_CENTER_VERTICAL)
+        header.Add(self.pin_checkbox, 0, wx.ALIGN_CENTER_VERTICAL | wx.RIGHT, 8)
+
+        self.clean_view_cb = wx.CheckBox(panel, label="Clean View")
+        self.clean_view_cb.SetToolTip(
+            "Temporarily hide F/B.SilkS and F/B.Fab while aligning (restores on uncheck or close)"
+        )
+        self.clean_view_cb.Bind(wx.EVT_CHECKBOX, self._on_toggle_clean_view)
+        header.Add(self.clean_view_cb, 0, wx.ALIGN_CENTER_VERTICAL)
 
         root.Add(header, 0, wx.EXPAND | wx.ALL, 8)
 
@@ -91,6 +105,51 @@ class KiCadToolkitFrame(wx.Frame):
             style &= ~wx.STAY_ON_TOP
         self.SetWindowStyleFlag(style)
         self.Refresh()
+
+    def _restore_clean_view(self, *, silent: bool = False) -> None:
+        if self._hidden_layers_backup is None or self._clean_view_adapter is None:
+            return
+        adapter = self._clean_view_adapter
+        to_restore = list(self._hidden_layers_backup)
+        try:
+            current = adapter.get_visible_layers()
+            merged = list(dict.fromkeys([*current, *to_restore]))
+            adapter.set_visible_layers(merged)
+            if not silent:
+                self._set_status(
+                    f"Clean View off: restored {len(to_restore)} layer(s)."
+                )
+        except Exception as exc:
+            if not silent:
+                self._set_status(f"Could not restore layers: {exc}")
+                wx.MessageBox(str(exc), "KiCad Toolkit", style=wx.ICON_WARNING, parent=self)
+        finally:
+            self._hidden_layers_backup = None
+            self._clean_view_adapter = None
+
+    def _on_toggle_clean_view(self, _event: wx.Event) -> None:
+        if self.clean_view_cb.GetValue():
+            adapter = self._get_active_adapter()
+            try:
+                visible = adapter.get_visible_layers()
+                hidden = [name for name in _CLEAN_VIEW_LAYERS if name in visible]
+                remaining = [name for name in visible if name not in _CLEAN_VIEW_LAYERS]
+                adapter.set_visible_layers(remaining)
+                self._hidden_layers_backup = hidden
+                self._clean_view_adapter = adapter
+                self._set_status(
+                    f"Clean View on: hid {len(hidden)} layer(s) (Silkscreen / Fab)."
+                )
+            except Exception as exc:
+                self.clean_view_cb.SetValue(False)
+                self._set_status(str(exc))
+                wx.MessageBox(str(exc), "KiCad Toolkit", style=wx.ICON_WARNING, parent=self)
+        else:
+            self._restore_clean_view()
+
+    def _on_close(self, event: wx.CloseEvent) -> None:
+        self._restore_clean_view(silent=True)
+        event.Skip()
 
 
 def run_gui() -> None:
