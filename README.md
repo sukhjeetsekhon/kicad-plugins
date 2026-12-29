@@ -5,7 +5,8 @@ An extensible, always-on-top floating multi-tool palette for **KiCad 9+ / 10** b
 ## Features
 
 ### 1. Align & Space (`Align & Space` tab)
-- Align selected footprints into a **horizontal row** or **vertical column**.
+- Align selected footprints (or captured **Group A / Group B** via the **Target** selector) into a **horizontal row** or **vertical column**.
+- Supports selecting KiCad **PCB Groups** directly — grouped footprints are automatically expanded into unique member footprints.
 - Evenly **space / distribute** footprints along X or Y by a user-entered distance/gap, preserving existing left-to-right / top-to-bottom order.
 - **Anchor selector**:
   - `Center of selection` (expands/contracts symmetrically around the group center)
