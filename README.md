@@ -22,7 +22,10 @@ An extensible, always-on-top floating multi-tool palette for **KiCad 9+ / 10** b
   - Keep **Group A fixed (B moves)**, **Group B fixed (A moves)**, or **Meet at midpoint**.
   - Optional gap reusing the tab's `Gap / Pitch`, `Unit`, and `Measure by` controls, with **Gap side** (`Auto`, `Before`, `After`).
   - **Space Pairs H / V**: Space `(A_i, B_i)` pairs as **rigid units** using the separate **Row / Col gap** input so columns/rows stay cleanly separated and pair alignment never drifts. Uses the union bounding box in `BBOX` mode (prevents overlaps) and Group A's origin (or midpoint) in `ORIGIN` mode.
-- **Visual Button Icons**: Programmatic 16×16 theme-aware icons on Align, Space, Pair Align, Space Pairs, and Rotate buttons.
+  - **Auto Columns / Auto Rows**: One-click full layout combining align A + align B + pair-align + rigid pair spacing in a single undoable commit.
+- **Clean View Toggle**: Checkbox in the top header bar temporarily hides `F.SilkS`, `B.SilkS`, `F.Fab`, and `B.Fab` (pure viewport visibility toggle, restores exact previous state when unchecked or when closing the window).
+- **Scrollable Tool Panels**: Align & Space and Rotate In-Place scroll vertically so the palette stays compact on smaller screens.
+- **Visual Button Icons**: Programmatic 16×16 high-contrast white-badge icons on Align, Space, Pair Align, Space Pairs, Auto Columns/Rows, and Rotate buttons.
 - **Single-step Undo**: Every action commits atomically so `Ctrl+Z` reverts all moved footprints at once.
 
 ### 2. Rotate In-Place (`Rotate In-Place` tab)
