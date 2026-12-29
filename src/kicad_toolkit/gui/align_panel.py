@@ -139,6 +139,21 @@ class AlignDistributePanel(wx.Panel):
         self.group_status = wx.StaticText(self, label="Group A: 0 | Group B: 0")
         pair_box.Add(self.group_status, 0, wx.LEFT | wx.RIGHT | wx.BOTTOM, 4)
 
+        group_align_row = wx.BoxSizer(wx.HORIZONTAL)
+        btn_a_h = wx.Button(self, label="A Row")
+        btn_a_v = wx.Button(self, label="A Col")
+        btn_b_h = wx.Button(self, label="B Row")
+        btn_b_v = wx.Button(self, label="B Col")
+        attach_icon(btn_a_h, "align_h")
+        attach_icon(btn_a_v, "align_v")
+        attach_icon(btn_b_h, "align_h")
+        attach_icon(btn_b_v, "align_v")
+        group_align_row.Add(btn_a_h, 1, wx.RIGHT, 4)
+        group_align_row.Add(btn_a_v, 1, wx.RIGHT, 6)
+        group_align_row.Add(btn_b_h, 1, wx.RIGHT, 4)
+        group_align_row.Add(btn_b_v, 1)
+        pair_box.Add(group_align_row, 0, wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM, 4)
+
         pair_grid = wx.FlexGridSizer(rows=3, cols=2, vgap=4, hgap=8)
         pair_grid.AddGrowableCol(1, 1)
         pair_grid.Add(wx.StaticText(self, label="Pair by:"), 0, wx.ALIGN_CENTER_VERTICAL)
@@ -217,6 +232,10 @@ class AlignDistributePanel(wx.Panel):
         btn_set_a.Bind(wx.EVT_BUTTON, lambda _e: self._capture_group("A"))
         btn_set_b.Bind(wx.EVT_BUTTON, lambda _e: self._capture_group("B"))
         btn_clear_ab.Bind(wx.EVT_BUTTON, self._clear_groups)
+        btn_a_h.Bind(wx.EVT_BUTTON, lambda _e: self._run_align_group("A", Axis.HORIZONTAL))
+        btn_a_v.Bind(wx.EVT_BUTTON, lambda _e: self._run_align_group("A", Axis.VERTICAL))
+        btn_b_h.Bind(wx.EVT_BUTTON, lambda _e: self._run_align_group("B", Axis.HORIZONTAL))
+        btn_b_v.Bind(wx.EVT_BUTTON, lambda _e: self._run_align_group("B", Axis.VERTICAL))
         btn_pair_h.Bind(wx.EVT_BUTTON, lambda _e: self._run_pair_align(Axis.HORIZONTAL))
         btn_pair_v.Bind(wx.EVT_BUTTON, lambda _e: self._run_pair_align(Axis.VERTICAL))
         btn_pair_space_h.Bind(wx.EVT_BUTTON, lambda _e: self._run_pair_distribute(Axis.HORIZONTAL))
@@ -324,6 +343,28 @@ class AlignDistributePanel(wx.Panel):
         self._group_b_refs = []
         self._update_group_label()
         self._set_status("Cleared Group A and Group B.")
+
+    def _run_align_group(self, which: str, axis: Axis) -> None:
+        ids = self._group_a_ids if which == "A" else self._group_b_ids
+        if not ids:
+            self._set_status(f"Group {which} is empty. Set Group {which} first.")
+            return
+        anchor = self._selected_anchor()
+        ref_mode = self._selected_ref_mode()
+        label = "horizontally" if axis is Axis.HORIZONTAL else "vertically"
+        desc = f"KiCad Toolkit: Align Group {which} {label}"
+        try:
+            adapter = self._get_adapter()
+            items = adapter.get_items_by_ids(ids)
+            if len(items) < 2:
+                self._set_status(f"Need at least 2 footprints in Group {which}.")
+                return
+            transforms = compute_align(items, axis=axis, anchor=anchor, ref_mode=ref_mode)
+            count = adapter.apply_transforms(transforms, desc)
+            self._set_status(f"Aligned Group {which} {label} ({count} updated).")
+        except Exception as exc:
+            self._set_status(str(exc))
+            wx.MessageBox(str(exc), "KiCad Toolkit", style=wx.ICON_WARNING, parent=self)
 
     def _run_pair_align(self, axis: Axis) -> None:
         if not self._group_a_ids or not self._group_b_ids:
