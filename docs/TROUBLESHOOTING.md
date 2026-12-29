@@ -71,6 +71,11 @@ This file documents known bugs, environment quirks, and gotchas encountered whil
 - **Symptom**: Programmatic button icons created with `wx.Bitmap(size, size, 32)` + `dc.SetBackground(wx.Brush(wx.Colour(0, 0, 0, 0), wx.BRUSHSTYLE_TRANSPARENT))` show a black square background on Windows.
 - **Fix**: Use a 24-bit `wx.Bitmap(size, size, 24)` filled with an explicit crisp white badge background (`#FFFFFF`) and subtle slate border (`#CBD5E1`) with dark slate (`#1E293B`) shapes and blue (`#1D4ED8`) guides. Verified pixel-by-pixel in KiCad 10's wxPython 4.3.2.
 
+## 17. KiCad 9/10 `get_layer_name` returns `F.Silkscreen` / `B.Silkscreen` (not `F.SilkS` / `B.SilkS`)
+- **Symptom**: Clean View hid `F.Fab` / `B.Fab` but left Silkscreen visible when matching only `"F.SilkS"` / `"B.SilkS"`.
+- **Fix**: Match both `"F.Silkscreen"`/`"B.Silkscreen"` and legacy `"F.SilkS"`/`"B.SilkS"` in `_CLEAN_VIEW_LAYERS`.
+
+
 
 
 
