@@ -21,6 +21,8 @@ An extensible, always-on-top floating multi-tool palette for **KiCad 9+ / 10** b
   - Pair by **Spatial order** or **Reference number** (`D1↔R1`).
   - Keep **Group A fixed (B moves)**, **Group B fixed (A moves)**, or **Meet at midpoint**.
   - Optional gap reusing the tab's `Gap / Pitch`, `Unit`, and `Measure by` controls, with **Gap side** (`Auto`, `Before`, `After`).
+  - **Space Pairs H / V**: Space `(A_i, B_i)` pairs as **rigid units** using the separate **Row / Col gap** input so columns/rows stay cleanly separated and pair alignment never drifts. Uses the union bounding box in `BBOX` mode (prevents overlaps) and Group A's origin (or midpoint) in `ORIGIN` mode.
+- **Visual Button Icons**: Programmatic 16×16 theme-aware icons on Align, Space, Pair Align, Space Pairs, and Rotate buttons.
 - **Single-step Undo**: Every action commits atomically so `Ctrl+Z` reverts all moved footprints at once.
 
 ### 2. Rotate In-Place (`Rotate In-Place` tab)
