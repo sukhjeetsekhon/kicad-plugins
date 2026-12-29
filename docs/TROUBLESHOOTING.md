@@ -75,6 +75,11 @@ This file documents known bugs, environment quirks, and gotchas encountered whil
 - **Symptom**: Clean View hid `F.Fab` / `B.Fab` but left Silkscreen visible when matching only `"F.SilkS"` / `"B.SilkS"`.
 - **Fix**: Match both `"F.Silkscreen"`/`"B.Silkscreen"` and legacy `"F.SilkS"`/`"B.SilkS"` in `_CLEAN_VIEW_LAYERS`.
 
+## 18. Startup diagnostics & nested `ScrolledPanel` + `wx.grid.Grid`
+- **Symptom**: Clicking the plugin toolbar icon shows a busy cursor and nothing appears (leaving orphaned `pythonw.exe` processes).
+- **Fix**: `__main__.py` now logs any startup exception to `~/.cache/kicad-toolkit/startup.log`, `run_gui()` explicitly calls `Raise()` + `SetFocus()`, `JlcCostPanel` uses a plain `wx.Panel` (since `wx.grid.Grid` handles its own scrolling), and `JlcClient` initializes lazily on first scan.
+
+
 
 
 

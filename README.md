@@ -51,6 +51,7 @@ An extensible, always-on-top floating multi-tool palette for **KiCad 9+ / 10** b
 - **Board quantity presets**: `5` / `10` / `20` / `50` or custom input.
 - **Visual alerts**: Extended rows highlighted amber, low/out-of-stock rows highlighted red, Basic/Preferred green, and parts missing LCSC numbers listed separately.
 - **Offline overrides**: `Type` and `Unit ($)` cells are directly editable.
+- **Per-part Do Not Place (DNP)**: Uncheck the `Place` checkbox on any row to mark it DNP — dims the row and immediately removes its part cost, joint fee, and `$3.00` Extended feeder fee (if Extended). DNP choices persist across quantity edits and rescans during the session.
 - **Select on PCB** highlights all footprints using the selected LCSC row, and **Export CSV** saves a full cost report.
 
 ### Schematic Editor Status
