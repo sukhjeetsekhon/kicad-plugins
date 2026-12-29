@@ -69,7 +69,7 @@ class JlcCostPanel(wx.Panel):
 
         # Settings box
         opts_box = wx.StaticBoxSizer(wx.VERTICAL, self, label="Cost Options")
-        grid = wx.FlexGridSizer(rows=3, cols=2, vgap=5, hgap=8)
+        grid = wx.FlexGridSizer(rows=5, cols=2, vgap=5, hgap=8)
         grid.AddGrowableCol(1, 1)
 
         grid.Add(wx.StaticText(self, label="Boards:"), 0, wx.ALIGN_CENTER_VERTICAL)
@@ -86,9 +86,29 @@ class JlcCostPanel(wx.Panel):
         self.ext_fee_input = wx.TextCtrl(self, value="3.00")
         grid.Add(self.ext_fee_input, 1, wx.EXPAND)
 
+        grid.Add(wx.StaticText(self, label="PCBA fees:"), 0, wx.ALIGN_CENTER_VERTICAL)
+        pcba_flags = wx.BoxSizer(wx.HORIZONTAL)
+        self.pcba_fees_cb = wx.CheckBox(self, label="Economic PCBA")
+        self.pcba_fees_cb.SetValue(True)
+        self.nitrogen_cb = wx.CheckBox(self, label="Nitrogen reflow")
+        self.nitrogen_cb.SetValue(True)
+        pcba_flags.Add(self.pcba_fees_cb, 0, wx.RIGHT, 10)
+        pcba_flags.Add(self.nitrogen_cb, 0)
+        grid.Add(pcba_flags, 1, wx.ALIGN_CENTER_VERTICAL)
+
+        grid.Add(wx.StaticText(self, label="Setup / Stencil / N2 ($):"), 0, wx.ALIGN_CENTER_VERTICAL)
+        fees_row = wx.BoxSizer(wx.HORIZONTAL)
+        self.setup_fee_input = wx.TextCtrl(self, value="8.24", size=(52, -1))
+        self.stencil_fee_input = wx.TextCtrl(self, value="1.55", size=(52, -1))
+        self.nitrogen_fee_input = wx.TextCtrl(self, value="0.91", size=(52, -1))
+        fees_row.Add(self.setup_fee_input, 1, wx.RIGHT, 4)
+        fees_row.Add(self.stencil_fee_input, 1, wx.RIGHT, 4)
+        fees_row.Add(self.nitrogen_fee_input, 1)
+        grid.Add(fees_row, 1, wx.EXPAND)
+
         grid.Add(wx.StaticText(self, label="Solder-joint fee:"), 0, wx.ALIGN_CENTER_VERTICAL)
         self.joint_fee_cb = wx.CheckBox(self, label="Include ($0.0017 / pad)")
-        self.joint_fee_cb.SetValue(False)
+        self.joint_fee_cb.SetValue(True)
         grid.Add(self.joint_fee_cb, 1, wx.ALIGN_CENTER_VERTICAL)
 
         opts_box.Add(grid, 0, wx.EXPAND | wx.ALL, 6)
@@ -97,9 +117,15 @@ class JlcCostPanel(wx.Panel):
         # Summary card
         sum_box = wx.StaticBoxSizer(wx.VERTICAL, self, label="Estimate Summary")
         self.summary_label = wx.StaticText(self, label="Click 'Scan Board BOM' to estimate costs.")
+        self.fees_summary_label = wx.StaticText(
+            self, label="Setup: $0.00 | Stencil: $0.00 | Nitrogen: $0.00"
+        )
+        self.total_summary_label = wx.StaticText(self, label="Est. PCBA Total: $0.00 ($0.00/bd)")
         self.missing_label = wx.StaticText(self, label="Missing LCSC: 0 | DNP: 0")
-        sum_box.Add(self.summary_label, 0, wx.ALL, 4)
-        sum_box.Add(self.missing_label, 0, wx.LEFT | wx.RIGHT | wx.BOTTOM, 4)
+        sum_box.Add(self.summary_label, 0, wx.LEFT | wx.RIGHT | wx.TOP, 4)
+        sum_box.Add(self.fees_summary_label, 0, wx.LEFT | wx.RIGHT | wx.TOP, 2)
+        sum_box.Add(self.total_summary_label, 0, wx.LEFT | wx.RIGHT | wx.TOP, 2)
+        sum_box.Add(self.missing_label, 0, wx.ALL, 4)
         root.Add(sum_box, 0, wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM, 8)
 
         # Table: Place checkbox + LCSC/Qty/Type/Stock/Unit/Fee/Total
@@ -134,6 +160,11 @@ class JlcCostPanel(wx.Panel):
         self.btn_refresh.Bind(wx.EVT_BUTTON, lambda _e: self._scan_board(force_refresh=True))
         self.boards_input.Bind(wx.EVT_TEXT, lambda _e: self._recalculate())
         self.ext_fee_input.Bind(wx.EVT_TEXT, lambda _e: self._recalculate())
+        self.pcba_fees_cb.Bind(wx.EVT_CHECKBOX, lambda _e: self._recalculate())
+        self.nitrogen_cb.Bind(wx.EVT_CHECKBOX, lambda _e: self._recalculate())
+        self.setup_fee_input.Bind(wx.EVT_TEXT, lambda _e: self._recalculate())
+        self.stencil_fee_input.Bind(wx.EVT_TEXT, lambda _e: self._recalculate())
+        self.nitrogen_fee_input.Bind(wx.EVT_TEXT, lambda _e: self._recalculate())
         self.joint_fee_cb.Bind(wx.EVT_CHECKBOX, lambda _e: self._recalculate())
         self.grid.Bind(wx.grid.EVT_GRID_CELL_CHANGED, self._on_cell_edited)
         self.grid.Bind(wx.grid.EVT_GRID_CELL_LEFT_CLICK, self._on_cell_clicked)
@@ -146,16 +177,23 @@ class JlcCostPanel(wx.Panel):
         self.boards_input.SetValue(str(value))
         self._recalculate()
 
-    def _parse_settings(self) -> tuple[int, float]:
+    @staticmethod
+    def _parse_float(ctrl: wx.TextCtrl, default: float) -> float:
+        try:
+            return max(0.0, float(ctrl.GetValue().strip()))
+        except ValueError:
+            return default
+
+    def _parse_settings(self) -> tuple[int, float, float, float, float]:
         try:
             boards = max(1, int(self.boards_input.GetValue().strip()))
         except ValueError:
             boards = 5
-        try:
-            ext_fee = max(0.0, float(self.ext_fee_input.GetValue().strip()))
-        except ValueError:
-            ext_fee = 3.00
-        return boards, ext_fee
+        ext_fee = self._parse_float(self.ext_fee_input, 3.00)
+        setup_fee = self._parse_float(self.setup_fee_input, 8.24)
+        stencil_fee = self._parse_float(self.stencil_fee_input, 1.55)
+        nitrogen_fee = self._parse_float(self.nitrogen_fee_input, 0.91)
+        return boards, ext_fee, setup_fee, stencil_fee, nitrogen_fee
 
     def _scan_board(self, *, force_refresh: bool) -> None:
         if self._lookup_running:
@@ -222,7 +260,7 @@ class JlcCostPanel(wx.Panel):
         self._set_status(f"Updated {len(fetched)} JLCPCB part(s){note}.")
 
     def _recalculate(self) -> None:
-        boards, ext_fee = self._parse_settings()
+        boards, ext_fee, setup_fee, stencil_fee, nitrogen_fee = self._parse_settings()
         est = compute_bom_cost_estimate(
             self._groups,
             self._missing_refs,
@@ -230,6 +268,11 @@ class JlcCostPanel(wx.Panel):
             boards=boards,
             extended_fee=ext_fee,
             include_joint_fee=self.joint_fee_cb.GetValue(),
+            include_pcba_fees=self.pcba_fees_cb.GetValue(),
+            setup_fee=setup_fee,
+            stencil_fee=stencil_fee,
+            include_nitrogen_fee=self.nitrogen_cb.GetValue(),
+            nitrogen_fee=nitrogen_fee,
             overrides=self._overrides,
             dnp_codes=self._dnp_codes,
         )
@@ -241,7 +284,16 @@ class JlcCostPanel(wx.Panel):
         self.summary_label.SetLabel(
             f"Parts: ${est.parts_subtotal:.2f} | "
             f"Extended ({est.extended_part_count}): ${est.feeder_fee_total:.2f} | "
-            f"Total ({est.boards} bds): ${est.grand_total:.2f} (${est.per_board_cost:.2f}/bd)"
+            f"SMT Joints: ${est.joint_fee_total:.2f}"
+        )
+        self.fees_summary_label.SetLabel(
+            f"Setup: ${est.setup_fee:.2f} | "
+            f"Stencil: ${est.stencil_fee:.2f} | "
+            f"Nitrogen: ${est.nitrogen_fee:.2f}"
+        )
+        self.total_summary_label.SetLabel(
+            f"Est. PCBA Total ({est.boards} bds): ${est.grand_total:.2f} "
+            f"(${est.per_board_cost:.2f}/bd)"
         )
         if est.missing_lcsc_refs:
             shown = ", ".join(est.missing_lcsc_refs[:5])
