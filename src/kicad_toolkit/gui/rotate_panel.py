@@ -5,13 +5,14 @@ from __future__ import annotations
 from collections.abc import Callable
 
 import wx
+import wx.lib.scrolledpanel as scrolledpanel
 
 from ..core.adapters import AdapterError, EditorAdapter
 from ..tools.rotate_in_place import AngleMode, PivotMode, compute_rotate_in_place
 from .icons import attach_icon
 
 
-class RotateInPlacePanel(wx.Panel):
+class RotateInPlacePanel(scrolledpanel.ScrolledPanel):
     """Compact panel for rotating each selected footprint around its own pivot."""
 
     def __init__(
@@ -84,6 +85,7 @@ class RotateInPlacePanel(wx.Panel):
         btn_apply.Bind(wx.EVT_BUTTON, self._on_apply_custom)
 
         self.SetSizer(root)
+        self.SetupScrolling(scroll_x=False, scroll_y=True)
 
     def _selected_pivot(self) -> PivotMode:
         return PivotMode.ORIGIN if self.pivot_choice.GetSelection() == 1 else PivotMode.BBOX_CENTER

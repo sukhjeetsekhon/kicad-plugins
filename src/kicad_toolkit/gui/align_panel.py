@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable
 
 import wx
+import wx.lib.scrolledpanel as scrolledpanel
 
 from ..core.adapters import EditorAdapter
 from ..core.models import Anchor, ItemSnapshot
@@ -25,7 +26,7 @@ from ..tools.align_distribute import (
 from .icons import attach_icon
 
 
-class AlignDistributePanel(wx.Panel):
+class AlignDistributePanel(scrolledpanel.ScrolledPanel):
     """Compact panel for aligning and spacing selected footprints."""
 
     def __init__(
@@ -260,6 +261,7 @@ class AlignDistributePanel(wx.Panel):
         btn_auto_rows.Bind(wx.EVT_BUTTON, lambda _e: self._run_pair_auto_layout(Axis.HORIZONTAL))
 
         self.SetSizer(root)
+        self.SetupScrolling(scroll_x=False, scroll_y=True)
 
     def _selected_anchor(self) -> Anchor:
         idx = self.anchor_choice.GetSelection()
