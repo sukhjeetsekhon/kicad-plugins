@@ -30,10 +30,12 @@ from .jlc_cost import (
     BomCostLine,
     BomGroup,
     ManualOverride,
+    SwapCandidate,
     compute_bom_cost_estimate,
     estimate_pcba_fees,
     export_estimate_csv,
     group_bom_footprints,
+    rank_swap_candidates,
 )
 from .rotate_in_place import (
     AngleMode,
@@ -58,6 +60,7 @@ __all__ = [
     "PairSide",
     "PivotMode",
     "ReferenceMode",
+    "SwapCandidate",
     "compute_align",
     "compute_align_and_distribute",
     "compute_bom_cost_estimate",
@@ -74,6 +77,7 @@ __all__ = [
     "is_unconnected_net",
     "label_group_name",
     "normalize_angle_deg",
+    "rank_swap_candidates",
     "resolve_layers",
     "strip_net_prefix",
 ]

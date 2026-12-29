@@ -348,3 +348,46 @@ def export_estimate_csv(estimate: BomCostEstimate, path: Path) -> None:
         writer.writerow(["Per Board ($)", f"{estimate.per_board_cost:.4f}"])
         if estimate.missing_lcsc_refs:
             writer.writerow(["Missing LCSC Refs", " ".join(estimate.missing_lcsc_refs)])
+
+
+@dataclass(frozen=True)
+class SwapCandidate:
+    """In-stock Basic or Preferred replacement candidate with savings math."""
+
+    info: JlcPartInfo
+    unit_price: float
+    new_parts_cost: float
+    savings: float
+
+
+def rank_swap_candidates(
+    current_line: BomCostLine,
+    candidates: Sequence[JlcPartInfo],
+) -> list[SwapCandidate]:
+    """Filter and rank in-stock Basic/Preferred swaps by highest cost savings."""
+    current_cost = current_line.parts_cost + current_line.feeder_fee
+    current_code = current_line.group.lcsc.upper()
+    total_qty = current_line.total_qty
+
+    ranked: list[SwapCandidate] = []
+    for cand in candidates:
+        if cand.lcsc.upper() == current_code:
+            continue
+        if cand.part_type not in ("Basic", "Preferred"):
+            continue
+        if cand.stock <= 0:
+            continue
+        unit_price = cand.unit_price_for_qty(total_qty)
+        new_parts_cost = unit_price * total_qty
+        savings = current_cost - new_parts_cost
+        ranked.append(
+            SwapCandidate(
+                info=cand,
+                unit_price=unit_price,
+                new_parts_cost=new_parts_cost,
+                savings=savings,
+            )
+        )
+
+    ranked.sort(key=lambda c: (-c.savings, -c.info.stock, c.info.lcsc))
+    return ranked
