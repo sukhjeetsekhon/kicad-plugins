@@ -15,6 +15,7 @@ from kicad_toolkit.tools.align_distribute import (
     compute_align_and_distribute,
     compute_distribute,
     compute_pair_align,
+    compute_pair_distribute,
 )
 
 
@@ -240,3 +241,95 @@ def test_pair_align_reference_number_pairing_and_unequal_counts() -> None:
     assert from_nm(by_id["r1"].new_position.y, Unit.MM) == 20.0
     assert from_nm(by_id["r2"].new_position.y, Unit.MM) == 10.0
     assert compute_pair_align([], resistors, Axis.HORIZONTAL) == []
+
+
+def test_pair_distribute_vertical_keeps_columns_separated_and_union_bbox() -> None:
+    # Pair 1: D1 (h=2 -> [0,2]) + R1 (h=4 -> [-1,3]) => union Y: [-1, 3] (height 4mm)
+    # Pair 2: D2 (h=2 -> [9,11]) + R2 (h=2 -> [9,11]) => union Y: [9, 11] (height 2mm)
+    leds = [
+        make_item("d1", "D1", x_mm=10.0, y_mm=1.0, w_mm=2.0, h_mm=2.0),
+        make_item("d2", "D2", x_mm=10.0, y_mm=10.0, w_mm=2.0, h_mm=2.0),
+    ]
+    resistors = [
+        make_item("r1", "R1", x_mm=18.0, y_mm=1.0, w_mm=2.0, h_mm=4.0),
+        make_item("r2", "R2", x_mm=18.0, y_mm=10.0, w_mm=2.0, h_mm=2.0),
+    ]
+    res = compute_pair_distribute(
+        leds,
+        resistors,
+        axis=Axis.VERTICAL,
+        spacing_nm=to_nm(2.0, Unit.MM),
+        anchor=Anchor.START,
+        ref_mode=ReferenceMode.BBOX,
+    )
+    by_id = {t.item_id: t for t in res}
+    # Columns stay completely separated (X untouched).
+    assert from_nm(by_id["d1"].new_position.x, Unit.MM) == 10.0
+    assert from_nm(by_id["d2"].new_position.x, Unit.MM) == 10.0
+    assert from_nm(by_id["r1"].new_position.x, Unit.MM) == 18.0
+    assert from_nm(by_id["r2"].new_position.x, Unit.MM) == 18.0
+    # Pair 1 anchored at union min_y = -1 (stays at y=1.0); union max_y = 3.
+    # Gap = 2.0 -> Pair 2 starts at y=5.0, height=2.0 -> center y=6.0.
+    assert from_nm(by_id["d1"].new_position.y, Unit.MM) == 1.0
+    assert from_nm(by_id["r1"].new_position.y, Unit.MM) == 1.0
+    assert from_nm(by_id["d2"].new_position.y, Unit.MM) == 6.0
+    assert from_nm(by_id["r2"].new_position.y, Unit.MM) == 6.0
+
+
+def test_pair_distribute_horizontal_center_anchor_origin_mode() -> None:
+    leds = [
+        make_item("d1", "D1", x_mm=0.0, y_mm=0.0),
+        make_item("d2", "D2", x_mm=10.0, y_mm=0.0),
+    ]
+    resistors = [
+        make_item("r1", "R1", x_mm=0.0, y_mm=5.0),
+        make_item("r2", "R2", x_mm=10.0, y_mm=5.0),
+    ]
+    # Center of origins [0, 10] is 5.0; pitch = 6.0 -> [2.0, 8.0]
+    res = compute_pair_distribute(
+        leds,
+        resistors,
+        axis=Axis.HORIZONTAL,
+        spacing_nm=to_nm(6.0, Unit.MM),
+        pair_anchor=PairAnchor.GROUP_A,
+        anchor=Anchor.CENTER,
+        ref_mode=ReferenceMode.ORIGIN,
+    )
+    by_id = {t.item_id: t for t in res}
+    assert from_nm(by_id["d1"].new_position.x, Unit.MM) == 2.0
+    assert from_nm(by_id["r1"].new_position.x, Unit.MM) == 2.0
+    assert from_nm(by_id["d2"].new_position.x, Unit.MM) == 8.0
+    assert from_nm(by_id["r2"].new_position.x, Unit.MM) == 8.0
+    # Rows stay completely separated (Y untouched).
+    assert from_nm(by_id["d1"].new_position.y, Unit.MM) == 0.0
+    assert from_nm(by_id["r1"].new_position.y, Unit.MM) == 5.0
+
+
+def test_pair_distribute_reference_mode_and_unequal_counts() -> None:
+    leds = [
+        make_item("d1", "D1", x_mm=0.0, y_mm=0.0),
+        make_item("d2", "D2", x_mm=0.0, y_mm=20.0),
+        make_item("d3", "D3", x_mm=0.0, y_mm=40.0),
+    ]
+    resistors = [
+        make_item("r2", "R2", x_mm=10.0, y_mm=10.0),
+        make_item("r1", "R1", x_mm=10.0, y_mm=2.0),
+    ]
+    res = compute_pair_distribute(
+        leds,
+        resistors,
+        axis=Axis.VERTICAL,
+        spacing_nm=to_nm(5.0, Unit.MM),
+        pair_mode=PairMode.REFERENCE_NUMBER,
+        anchor=Anchor.START,
+        ref_mode=ReferenceMode.ORIGIN,
+    )
+    by_id = {t.item_id: t for t in res}
+    # Only 2 complete pairs -> d3 is untouched.
+    assert set(by_id) == {"d1", "r1", "d2", "r2"}
+    assert from_nm(by_id["d1"].new_position.y, Unit.MM) == 0.0
+    assert from_nm(by_id["r1"].new_position.y, Unit.MM) == 2.0
+    # Pair 2 shifts rigidly so D2 sits 5mm below D1 (y=5.0); R2 shifts by -15mm (-5.0).
+    assert from_nm(by_id["d2"].new_position.y, Unit.MM) == 5.0
+    assert from_nm(by_id["r2"].new_position.y, Unit.MM) == -5.0
+    assert compute_pair_distribute([leds[0]], resistors, Axis.VERTICAL, spacing_nm=1000) == []

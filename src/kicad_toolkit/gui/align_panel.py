@@ -189,7 +189,11 @@ class AlignDistributePanel(wx.Panel):
 
         pair_space_grid = wx.FlexGridSizer(rows=1, cols=2, vgap=4, hgap=8)
         pair_space_grid.AddGrowableCol(1, 1)
-        pair_space_grid.Add(wx.StaticText(self, label="Row / Col gap:"), 0, wx.ALIGN_CENTER_VERTICAL)
+        pair_space_grid.Add(
+            wx.StaticText(self, label="Row / Col gap:"),
+            0,
+            wx.ALIGN_CENTER_VERTICAL,
+        )
         self.pair_spacing_input = wx.TextCtrl(self, value="2.0")
         pair_space_grid.Add(self.pair_spacing_input, 1, wx.EXPAND)
         pair_box.Add(pair_space_grid, 0, wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM, 4)
