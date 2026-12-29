@@ -350,3 +350,96 @@ def compute_pair_align(
             transforms.append(ItemTransform(b.item_id, b.position + db, b.orientation_deg))
 
     return transforms
+
+
+def _pair_span(
+    a: ItemSnapshot,
+    b: ItemSnapshot,
+    axis: Axis,
+    ref_mode: ReferenceMode,
+    pair_anchor: PairAnchor,
+) -> tuple[int, int]:
+    """Return (start, end) for a rigid (a, b) pair along `axis`."""
+    if ref_mode is ReferenceMode.ORIGIN:
+        a_coord = a.position.x if axis is Axis.HORIZONTAL else a.position.y
+        b_coord = b.position.x if axis is Axis.HORIZONTAL else b.position.y
+        if pair_anchor is PairAnchor.MIDPOINT:
+            mid = round((a_coord + b_coord) / 2)
+            return mid, mid
+        if pair_anchor is PairAnchor.GROUP_B:
+            return b_coord, b_coord
+        return a_coord, a_coord
+    # BBOX mode: union bounding box of both items prevents overlaps.
+    sa, ea = _item_span(a, axis, ReferenceMode.BBOX)
+    sb, eb = _item_span(b, axis, ReferenceMode.BBOX)
+    return min(sa, sb), max(ea, eb)
+
+
+def compute_pair_distribute(
+    group_a: Sequence[ItemSnapshot],
+    group_b: Sequence[ItemSnapshot],
+    axis: Axis,
+    spacing_nm: int,
+    *,
+    pair_mode: PairMode = PairMode.SPATIAL,
+    pair_anchor: PairAnchor = PairAnchor.GROUP_A,
+    anchor: Anchor = Anchor.CENTER,
+    ref_mode: ReferenceMode = ReferenceMode.BBOX,
+) -> list[ItemTransform]:
+    """Space `(A_i, B_i)` pairs as rigid units along `axis`.
+
+    Both members of each pair move by the exact same delta along `axis`, keeping
+    columns (when spacing vertically) or rows (when spacing horizontally) cleanly
+    separated and preserving each pair's alignment.
+    """
+    if len(group_a) < 2 or len(group_b) < 2:
+        return []
+
+    def sort_group(items: Sequence[ItemSnapshot]) -> list[ItemSnapshot]:
+        if pair_mode is PairMode.REFERENCE_NUMBER:
+            return sorted(
+                items,
+                key=lambda i: _ref_sort_key(i, _item_center(i, axis, ref_mode)),
+            )
+        return sorted(
+            items,
+            key=lambda i: (_item_center(i, axis, ref_mode), i.reference, i.item_id),
+        )
+
+    ordered_a = sort_group(group_a)
+    ordered_b = sort_group(group_b)
+    pair_count = min(len(ordered_a), len(ordered_b))
+    if pair_count < 2:
+        return []
+
+    pairs = list(zip(ordered_a[:pair_count], ordered_b[:pair_count], strict=True))
+    spans = [_pair_span(a, b, axis, ref_mode, pair_anchor) for a, b in pairs]
+    sizes = [e - s for s, e in spans]
+
+    orig_env_min = min(s for s, _ in spans)
+    orig_env_max = max(e for _, e in spans)
+    orig_env_center = (orig_env_min + orig_env_max) / 2.0
+
+    rel_starts: list[int] = []
+    cursor = 0
+    for idx, size in enumerate(sizes):
+        rel_starts.append(cursor)
+        if idx < len(sizes) - 1:
+            cursor += size + spacing_nm
+    total_span = (rel_starts[-1] + sizes[-1]) - rel_starts[0]
+
+    if anchor is Anchor.START:
+        base = orig_env_min
+    elif anchor is Anchor.END:
+        base = orig_env_max - total_span
+    else:
+        base = round(orig_env_center - total_span / 2.0)
+
+    transforms: list[ItemTransform] = []
+    for (a, b), (orig_start, _), rel_start in zip(pairs, spans, rel_starts, strict=True):
+        delta = (base + rel_start) - orig_start
+        shift = Vec2(delta, 0) if axis is Axis.HORIZONTAL else Vec2(0, delta)
+        transforms.append(ItemTransform(a.item_id, a.position + shift, a.orientation_deg))
+        transforms.append(ItemTransform(b.item_id, b.position + shift, b.orientation_deg))
+
+    return transforms

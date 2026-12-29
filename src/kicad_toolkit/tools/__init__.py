@@ -10,6 +10,7 @@ from .align_distribute import (
     compute_align_and_distribute,
     compute_distribute,
     compute_pair_align,
+    compute_pair_distribute,
 )
 from .header_labels import (
     LabelLayerMode,
@@ -45,6 +46,7 @@ __all__ = [
     "compute_distribute",
     "compute_header_labels",
     "compute_pair_align",
+    "compute_pair_distribute",
     "compute_rotate_in_place",
     "default_labels_for_header",
     "is_unconnected_net",
