@@ -11,10 +11,49 @@ from __future__ import annotations
 import csv
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from enum import Enum
 from pathlib import Path
 
 from ..core.jlc_client import JlcPartInfo
 from ..core.models import BomFootprint
+
+
+class AssemblyTier(str, Enum):
+    """JLCPCB PCBA tier used to estimate Setup, Stencil, and Nitrogen fees."""
+
+    AUTO = "auto"  # 1-sided -> Economic, 2-sided -> Standard
+    ECONOMIC = "economic"
+    STANDARD = "standard"
+
+
+# Empirical JLCPCB per-order defaults (single side).
+ECONOMIC_SETUP_FEE = 8.24
+STANDARD_SETUP_FEE = 25.00
+BASE_STENCIL_FEE = 1.55
+BASE_NITROGEN_FEE = 0.91
+
+
+def estimate_pcba_fees(tier: AssemblyTier, sides_used: int) -> tuple[str, float, float, float]:
+    """Return `(effective_tier_label, setup_fee, stencil_fee, nitrogen_fee)`.
+
+    Stencil and Nitrogen reflow scale linearly with the number of populated
+    sides (1x for single-sided, 2x for double-sided).
+    """
+    sides = max(0, min(2, int(sides_used)))
+    if sides == 0:
+        return ("None", 0.0, 0.0, 0.0)
+
+    if tier is AssemblyTier.AUTO:
+        effective = "Standard" if sides >= 2 else "Economic"
+    elif tier is AssemblyTier.STANDARD:
+        effective = "Standard"
+    else:
+        effective = "Economic"
+
+    setup = STANDARD_SETUP_FEE if effective == "Standard" else ECONOMIC_SETUP_FEE
+    stencil = BASE_STENCIL_FEE * sides
+    nitrogen = BASE_NITROGEN_FEE * sides
+    return (effective, setup, stencil, nitrogen)
 
 
 @dataclass(frozen=True)
@@ -34,6 +73,7 @@ class BomGroup:
     references: tuple[str, ...]
     item_ids: tuple[str, ...]
     pads_per_board: int
+    sides: tuple[str, ...] = ("F",)
 
     @property
     def qty_per_board(self) -> int:
@@ -77,6 +117,8 @@ class BomCostEstimate:
     nitrogen_fee: float
     grand_total: float
     dnp_count: int = 0
+    active_sides: int = 1
+    effective_tier: str = "Economic"
 
     @property
     def per_board_cost(self) -> float:
@@ -110,6 +152,7 @@ def group_bom_footprints(
                 references=tuple(f.reference for f in fps),
                 item_ids=tuple(f.item_id for f in fps),
                 pads_per_board=sum(f.pad_count for f in fps),
+                sides=tuple(sorted({f.side for f in fps})),
             )
         )
     missing_refs.sort()
@@ -216,6 +259,10 @@ def compute_bom_cost_estimate(
     )
 
     has_placed_parts = any(not ln.dnp for ln in lines)
+    placed_sides = sorted({s for ln in lines if not ln.dnp for s in ln.group.sides})
+    active_sides = len(placed_sides) if has_placed_parts else 0
+    effective_tier = "Standard" if active_sides >= 2 else ("Economic" if active_sides else "None")
+
     applied_setup = setup_fee if (include_pcba_fees and has_placed_parts) else 0.0
     applied_stencil = stencil_fee if (include_pcba_fees and has_placed_parts) else 0.0
     applied_nitrogen = (
@@ -243,6 +290,8 @@ def compute_bom_cost_estimate(
         nitrogen_fee=applied_nitrogen,
         grand_total=grand_total,
         dnp_count=dnp_count,
+        active_sides=active_sides,
+        effective_tier=effective_tier,
     )
 
 

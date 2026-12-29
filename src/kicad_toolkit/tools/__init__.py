@@ -25,11 +25,13 @@ from .header_labels import (
     strip_net_prefix,
 )
 from .jlc_cost import (
+    AssemblyTier,
     BomCostEstimate,
     BomCostLine,
     BomGroup,
     ManualOverride,
     compute_bom_cost_estimate,
+    estimate_pcba_fees,
     export_estimate_csv,
     group_bom_footprints,
 )
@@ -42,6 +44,7 @@ from .rotate_in_place import (
 
 __all__ = [
     "AngleMode",
+    "AssemblyTier",
     "Axis",
     "BomCostEstimate",
     "BomCostLine",
@@ -65,6 +68,7 @@ __all__ = [
     "compute_pair_distribute",
     "compute_rotate_in_place",
     "default_labels_for_header",
+    "estimate_pcba_fees",
     "export_estimate_csv",
     "group_bom_footprints",
     "is_unconnected_net",
