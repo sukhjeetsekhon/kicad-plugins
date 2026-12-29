@@ -79,6 +79,11 @@ This file documents known bugs, environment quirks, and gotchas encountered whil
 - **Symptom**: Clicking the plugin toolbar icon shows a busy cursor and nothing appears (leaving orphaned `pythonw.exe` processes).
 - **Fix**: `__main__.py` now logs any startup exception to `~/.cache/kicad-toolkit/startup.log`, `run_gui()` explicitly calls `Raise()` + `SetFocus()`, `JlcCostPanel` uses a plain `wx.Panel` (since `wx.grid.Grid` handles its own scrolling), and `JlcClient` initializes lazily on first scan.
 
+## 19. KiCad launches `pythonw.exe` with `SW_HIDE`, leaving window `vis=False`
+- **Symptom**: `EnumWindows` shows `KiCad Toolkit v0.6.x` exists and is running, but `IsWindowVisible` is `False` (never appears on screen).
+- **Fix**: Win32 ignores `nCmdShow` on the very first `ShowWindow()` call when a process is spawned with `STARTUPINFO.wShowWindow = SW_HIDE`. `_force_show_window()` calls `frame.Show(True)` followed by Win32 `ShowWindow(hwnd, SW_SHOW)` + `SetForegroundWindow(hwnd)`. `_bring_existing_to_front()` also prevents duplicate hidden/open instances.
+
+
 
 
 
