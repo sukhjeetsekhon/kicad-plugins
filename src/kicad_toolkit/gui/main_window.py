@@ -8,6 +8,7 @@ import wx
 
 from .. import __version__
 from ..core.adapters import EditorAdapter, PcbIpcAdapter, SchematicAdapterStub
+from ..core.settings import ToolkitSettings, load_settings, save_settings
 from .align_panel import AlignDistributePanel
 from .circular_panel import CircularPanel
 from .finder_panel import FinderPanel
@@ -47,7 +48,9 @@ class KiCadToolkitFrame(wx.Frame):
         # Tracks which Clean View layers were originally visible before hiding.
         self._hidden_layers_backup: list[str] | None = None
         self._clean_view_adapter: EditorAdapter | None = None
+        self._settings = load_settings()
         self._build_ui()
+        self._apply_settings(self._settings)
         self.Bind(wx.EVT_CLOSE, self._on_close)
         self.CentreOnScreen()
 
@@ -198,7 +201,51 @@ class KiCadToolkitFrame(wx.Frame):
         else:
             self._restore_clean_view()
 
+    def _apply_settings(self, s: ToolkitSettings) -> None:
+        self.pin_checkbox.SetValue(s.on_top)
+        style = self.GetWindowStyleFlag()
+        style = (style | wx.STAY_ON_TOP) if s.on_top else (style & ~wx.STAY_ON_TOP)
+        self.SetWindowStyleFlag(style)
+        self.align_panel.spacing_input.SetValue(s.align_gap)
+        self.align_panel.pair_spacing_input.SetValue(s.align_pair_gap)
+        self.align_panel.unit_choice.SetSelection(max(0, min(2, s.align_unit_idx)))
+        self.labels_panel.offset_input.SetValue(s.label_offset)
+        self.labels_panel.height_input.SetValue(s.label_height)
+        self.labels_panel.thick_input.SetValue(s.label_thickness)
+        self.jlc_cost_panel.boards_input.SetValue(s.jlc_boards)
+        self.jlc_cost_panel.ext_fee_input.SetValue(s.jlc_ext_fee)
+        self.jlc_cost_panel.setup_fee_input.SetValue(s.jlc_setup_fee)
+        self.jlc_cost_panel.stencil_fee_input.SetValue(s.jlc_stencil_fee)
+        self.jlc_cost_panel.nitrogen_fee_input.SetValue(s.jlc_nitrogen_fee)
+        self.refdes_panel.offset_input.SetValue(s.refdes_offset)
+        self.refdes_panel.height_input.SetValue(s.refdes_height)
+        self.refdes_panel.thick_input.SetValue(s.refdes_thickness)
+        self.stats_panel.inset_x_input.SetValue(s.hole_inset_x)
+        self.stats_panel.inset_y_input.SetValue(s.hole_inset_y)
+
+    def _collect_settings(self) -> ToolkitSettings:
+        return ToolkitSettings(
+            on_top=self.pin_checkbox.GetValue(),
+            align_gap=self.align_panel.spacing_input.GetValue(),
+            align_pair_gap=self.align_panel.pair_spacing_input.GetValue(),
+            align_unit_idx=self.align_panel.unit_choice.GetSelection(),
+            label_offset=self.labels_panel.offset_input.GetValue(),
+            label_height=self.labels_panel.height_input.GetValue(),
+            label_thickness=self.labels_panel.thick_input.GetValue(),
+            jlc_boards=self.jlc_cost_panel.boards_input.GetValue(),
+            jlc_ext_fee=self.jlc_cost_panel.ext_fee_input.GetValue(),
+            jlc_setup_fee=self.jlc_cost_panel.setup_fee_input.GetValue(),
+            jlc_stencil_fee=self.jlc_cost_panel.stencil_fee_input.GetValue(),
+            jlc_nitrogen_fee=self.jlc_cost_panel.nitrogen_fee_input.GetValue(),
+            refdes_offset=self.refdes_panel.offset_input.GetValue(),
+            refdes_height=self.refdes_panel.height_input.GetValue(),
+            refdes_thickness=self.refdes_panel.thick_input.GetValue(),
+            hole_inset_x=self.stats_panel.inset_x_input.GetValue(),
+            hole_inset_y=self.stats_panel.inset_y_input.GetValue(),
+        )
+
     def _on_close(self, event: wx.CloseEvent) -> None:
+        save_settings(self._collect_settings())
         self._restore_clean_view(silent=True)
         event.Skip()
 

@@ -23,7 +23,7 @@ An extensible, always-on-top floating multi-tool palette for **KiCad 9+ / 10** b
   - Optional gap reusing the tab's `Gap / Pitch`, `Unit`, and `Measure by` controls, with **Gap side** (`Auto`, `Before`, `After`).
   - **Space Pairs H / V**: Space `(A_i, B_i)` pairs as **rigid units** using the separate **Row / Col gap** input so columns/rows stay cleanly separated and pair alignment never drifts. Uses the union bounding box in `BBOX` mode (prevents overlaps) and Group A's origin (or midpoint) in `ORIGIN` mode.
   - **Auto Columns / Auto Rows**: One-click full layout combining align A + align B + pair-align + rigid pair spacing in a single undoable commit.
-- **Swap & Reverse Order**: **Swap 2** exchanges the exact positions of two footprints; **Reverse H / V** flips the spatial order of 2+ footprints along X or Y while reusing the exact slot positions.
+- **Swap, Reverse & Mirror**: **Swap 2** exchanges the exact positions of two footprints; **Reverse H / V** flips the spatial order along X or Y; **Mirror X / Y** mirrors a selection across its center while preserving spacing.
 - **Clean View Toggle**: Checkbox in the top header bar temporarily hides `F.SilkS`, `B.SilkS`, `F.Fab`, and `B.Fab` (pure viewport visibility toggle, restores exact previous state when unchecked or when closing the window).
 - **Scrollable Tool Panels**: Align & Space and Rotate In-Place scroll vertically so the palette stays compact on smaller screens.
 - **Visual Button Icons**: Programmatic 16×16 high-contrast white-badge icons on Align, Space, Pair Align, Space Pairs, Auto Columns/Rows, and Rotate buttons.
@@ -69,6 +69,16 @@ An extensible, always-on-top floating multi-tool palette for **KiCad 9+ / 10** b
 - Arrange selected footprints into a **Rows × Cols** matrix (with **Auto** dimension calculation).
 - **Interactive 2D preview canvas**: click and drag inside the preview to dynamically stretch **X & Y pitch** live, with optional **data-flow / order arrows**.
 - Supports **Serpentine Rows / Cols**, **Row-major**, **Col-major**, **Start corner** (`TL`/`TR`/`BL`/`BR`), **Anchor** (`Center`/`Top-Left`), and optional uniform rotation.
+
+### 8. Pre-Fab Checklist, Board Stats & Mounting Holes (`Stats` tab)
+- Shows `Edge.Cuts` **board size (`W × H mm`, area `cm²`)**, **JLCPCB size-tier badge** (`≤100×100 mm`), copper layer count, SMD/THT/Other counts, Top/Bottom counts, and missing-LCSC checklist with one-click select.
+- **Mounting Holes & Board Center**: Snap 1–4 mounting holes to exact inset corners from `Edge.Cuts` or center any selection on the board outline.
+
+### 9. Component / Net Quick Finder (`Finder` tab)
+- Live search across all board footprints by **RefDes**, **Value**, **LCSC**, or **Net**, with **Select Highlighted** and **Select All Matches** buttons.
+
+### Saved Presets / Settings
+- Your preferred gaps, units, RefDes sizes, header label defaults, JLCPCB fees, mounting-hole insets, and **On top** toggle persist automatically across sessions in `~/.config/kicad-toolkit/settings.json`.
 
 ### Schematic Editor Status
 Tool math is decoupled behind an `EditorAdapter` protocol (`PcbIpcAdapter` today, `SchematicAdapterStub` placeholder ready for when KiCad's IPC API covers `eeschema` or a `.kicad_sch` adapter is added).

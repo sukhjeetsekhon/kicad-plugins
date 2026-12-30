@@ -8,17 +8,20 @@ src/kicad_toolkit/
 ├── core/
 │   ├── models.py                # Vec2, BoundingBox, ItemSnapshot, BomFootprint, FieldTidySpec
 │   ├── units.py                 # mm / mil / in <-> nanometers (nm)
+│   ├── settings.py              # Persistent JSON settings (~/.config/kicad-toolkit/settings.json)
 │   ├── jlc_client.py            # Stdlib JLCPCB component lookup/search client + JSON cache
 │   └── adapters.py              # EditorAdapter protocol, PcbIpcAdapter, SchematicAdapterStub
 ├── tools/
-│   ├── align_distribute.py      # Tool 1: Align, Space, Pair Align/Space/Auto, Swap/Reverse
+│   ├── align_distribute.py      # Tool 1: Align, Space, Pair, Swap, Reverse, Mirror
 │   ├── rotate_in_place.py       # Tool 2: Rotate In-Place
 │   ├── header_labels.py         # Tool 3: Header Pin Silkscreen Labeler
 │   ├── jlc_cost.py              # Tool 4: JLCPCB BOM & PCBA Cost Estimator + Swap Finder
 │   ├── circular_place.py        # Tool 6: Circular / Radial Placement
-│   └── matrix_layout.py         # Tool 7: Matrix / Array Layout Visualizer
+│   ├── matrix_layout.py         # Tool 7: Matrix / Array Layout Visualizer
+│   ├── board_stats.py           # Tool 8: Pre-Fab Stats, Mounting Holes & Board Center
+│   └── quick_finder.py          # Tool 9: Component / Net Quick Finder
 └── gui/
-    ├── main_window.py           # Floating 7-tab palette, Clean View toggle, SW_HIDE fix
+    ├── main_window.py           # Floating 9-tab palette, Clean View toggle, SW_HIDE fix
     ├── icons.py                 # Programmatic 16x16 white-badge button icons
     ├── align_panel.py           # UI for Tool 1 (scrollable)
     ├── rotate_panel.py          # UI for Tool 2 (scrollable)
@@ -27,7 +30,9 @@ src/kicad_toolkit/
     ├── swap_dialog.py           # Modal JLCPCB Basic/Preferred swap finder
     ├── refdes_tidy_panel.py     # UI for Tool 5 (scrollable)
     ├── circular_panel.py        # UI for Tool 6 (scrollable + 2D preview)
-    └── matrix_panel.py          # UI for Tool 7 (scrollable + drag-to-space 2D preview)
+    ├── matrix_panel.py          # UI for Tool 7 (scrollable + drag-to-space 2D preview)
+    ├── stats_panel.py           # UI for Tool 8 (scrollable)
+    └── finder_panel.py          # UI for Tool 9
 ```
 
 ## Design Principles
