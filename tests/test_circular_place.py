@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 import pytest
-from conftest import make_item
 
+from conftest import make_item
 from kicad_toolkit.core.models import Vec2
 from kicad_toolkit.core.units import Unit, from_nm, to_nm
 from kicad_toolkit.tools.circular_place import RadialRotateMode, compute_circular_placement

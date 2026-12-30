@@ -65,6 +65,11 @@ An extensible, always-on-top floating multi-tool palette for **KiCad 9+ / 10** b
 - Arrange selected footprints evenly around a **circle or arc** with a **live 2D preview canvas**.
 - Controls for **Radius** (`mm`/`mil`/`in`), **Start angle**, **Sweep angle** (`360°` full circle or partial arc), and **Auto-rotate** (`Outward`, `Inward`, `Tangent`, or `Keep current`).
 
+### 7. Matrix / Array Visualizer (`Matrix` tab)
+- Arrange selected footprints into a **Rows × Cols** matrix (with **Auto** dimension calculation).
+- **Interactive 2D preview canvas**: click and drag inside the preview to dynamically stretch **X & Y pitch** live, with optional **data-flow / order arrows**.
+- Supports **Serpentine Rows / Cols**, **Row-major**, **Col-major**, **Start corner** (`TL`/`TR`/`BL`/`BR`), **Anchor** (`Center`/`Top-Left`), and optional uniform rotation.
+
 ### Schematic Editor Status
 Tool math is decoupled behind an `EditorAdapter` protocol (`PcbIpcAdapter` today, `SchematicAdapterStub` placeholder ready for when KiCad's IPC API covers `eeschema` or a `.kicad_sch` adapter is added).
 

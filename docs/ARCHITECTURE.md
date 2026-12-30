@@ -4,29 +4,35 @@
 
 ```
 src/kicad_toolkit/
-├── __main__.py              # Launches the wxPython floating palette
+├── __main__.py                  # Entry point + startup crash logger
 ├── core/
-│   ├── models.py            # Vec2, BoundingBox, ItemSnapshot, ItemTransform, Anchor, BomFootprint
-│   ├── units.py             # mm / mil / in <-> nanometers (nm)
-│   ├── jlc_client.py        # Stdlib JLCPCB component lookup client + JSON cache
-│   └── adapters.py          # EditorAdapter protocol, PcbIpcAdapter, SchematicAdapterStub
+│   ├── models.py                # Vec2, BoundingBox, ItemSnapshot, BomFootprint, FieldTidySpec
+│   ├── units.py                 # mm / mil / in <-> nanometers (nm)
+│   ├── jlc_client.py            # Stdlib JLCPCB component lookup/search client + JSON cache
+│   └── adapters.py              # EditorAdapter protocol, PcbIpcAdapter, SchematicAdapterStub
 ├── tools/
-│   ├── align_distribute.py  # Tool 1: Align & Distribute + Pair Align/Space/Auto (pure functions)
-│   ├── rotate_in_place.py   # Tool 2: Rotate In-Place (pure functions)
-│   ├── header_labels.py     # Tool 3: Header Pin Silkscreen Labeler (pure functions)
-│   └── jlc_cost.py          # Tool 4: JLCPCB BOM Cost Estimator (pure functions)
+│   ├── align_distribute.py      # Tool 1: Align, Space, Pair Align/Space/Auto, Swap/Reverse
+│   ├── rotate_in_place.py       # Tool 2: Rotate In-Place
+│   ├── header_labels.py         # Tool 3: Header Pin Silkscreen Labeler
+│   ├── jlc_cost.py              # Tool 4: JLCPCB BOM & PCBA Cost Estimator + Swap Finder
+│   ├── circular_place.py        # Tool 6: Circular / Radial Placement
+│   └── matrix_layout.py         # Tool 7: Matrix / Array Layout Visualizer
 └── gui/
-    ├── main_window.py       # Always-on-top tabbed palette + Clean View toggle
-    ├── icons.py             # Programmatic 16x16 white-badge button icons
-    ├── align_panel.py       # UI for Tool 1 (scrollable)
-    ├── rotate_panel.py      # UI for Tool 2 (scrollable)
-    ├── header_labels_panel.py # UI for Tool 3
-    └── jlc_cost_panel.py    # UI for Tool 4 (scrollable)
+    ├── main_window.py           # Floating 7-tab palette, Clean View toggle, SW_HIDE fix
+    ├── icons.py                 # Programmatic 16x16 white-badge button icons
+    ├── align_panel.py           # UI for Tool 1 (scrollable)
+    ├── rotate_panel.py          # UI for Tool 2 (scrollable)
+    ├── header_labels_panel.py   # UI for Tool 3
+    ├── jlc_cost_panel.py        # UI for Tool 4 + BasicSwapDialog
+    ├── swap_dialog.py           # Modal JLCPCB Basic/Preferred swap finder
+    ├── refdes_tidy_panel.py     # UI for Tool 5 (scrollable)
+    ├── circular_panel.py        # UI for Tool 6 (scrollable + 2D preview)
+    └── matrix_panel.py          # UI for Tool 7 (scrollable + drag-to-space 2D preview)
 ```
 
 ## Design Principles
 
 1. **Integer nanometers internally** — matches KiCad PCB coordinates (`+X` right, `+Y` down) and avoids floating-point drift across repeated edits.
-2. **Pure tool functions** — every tool takes `list[ItemSnapshot]` and returns `list[ItemTransform]`, making them trivially testable with `pytest`.
-3. **Single-commit undo** — `PcbIpcAdapter.apply_transforms` wraps all item updates in `begin_commit` / `push_commit` so `Ctrl+Z` undoes an entire operation cleanly.
-4. **Editor adapter seam** — when KiCad's IPC API adds Schematic Editor support (or if a `.kicad_sch` file adapter is introduced later), new tools can reuse the same math without modification.
+2. **Pure tool functions** — every tool takes snapshots and returns transforms, making them trivially testable with `pytest`.
+3. **Single-commit undo** — `PcbIpcAdapter` wraps board mutations in `begin_commit` / `push_commit` so `Ctrl+Z` reverts an entire operation cleanly.
+4. **Editor adapter seam** — ready for future Schematic Editor support without rewriting tool math.
