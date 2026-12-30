@@ -545,3 +545,34 @@ def compute_pair_auto_layout(
         ItemTransform(item.item_id, item.position, item.orientation_deg)
         for item in (*cur_a, *cur_b)
     ]
+
+
+def compute_swap_positions(items: Sequence[ItemSnapshot]) -> list[ItemTransform]:
+    """Swap the exact origin positions of exactly 2 items (preserving orientations)."""
+    if len(items) != 2:
+        return []
+    a, b = items
+    return [
+        ItemTransform(a.item_id, b.position, a.orientation_deg),
+        ItemTransform(b.item_id, a.position, b.orientation_deg),
+    ]
+
+
+def compute_reverse_order(
+    items: Sequence[ItemSnapshot],
+    axis: Axis,
+    ref_mode: ReferenceMode = ReferenceMode.BBOX,
+) -> list[ItemTransform]:
+    """Reverse the spatial order of 2+ items along `axis`, reusing exact slot positions."""
+    if len(items) < 2:
+        return []
+    ordered = sorted(
+        items,
+        key=lambda i: (_item_center(i, axis, ref_mode), i.reference, i.item_id),
+    )
+    reversed_positions = [i.position for i in reversed(ordered)]
+    by_id = {
+        item.item_id: ItemTransform(item.item_id, new_pos, item.orientation_deg)
+        for item, new_pos in zip(ordered, reversed_positions, strict=True)
+    }
+    return [by_id[item.item_id] for item in items]

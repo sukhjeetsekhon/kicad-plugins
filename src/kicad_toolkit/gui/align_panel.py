@@ -22,6 +22,8 @@ from ..tools.align_distribute import (
     compute_pair_align,
     compute_pair_auto_layout,
     compute_pair_distribute,
+    compute_reverse_order,
+    compute_swap_positions,
 )
 from .icons import attach_icon
 
@@ -126,6 +128,18 @@ class AlignDistributePanel(scrolledpanel.ScrolledPanel):
         both_box.Add(btn_both_h, 1, wx.RIGHT, 6)
         both_box.Add(btn_both_v, 1)
         root.Add(both_box, 0, wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM, 8)
+
+        order_box = wx.StaticBoxSizer(wx.HORIZONTAL, self, label="Swap & Reverse Order")
+        btn_swap = wx.Button(self, label="Swap 2")
+        btn_rev_h = wx.Button(self, label="Reverse H")
+        btn_rev_v = wx.Button(self, label="Reverse V")
+        attach_icon(btn_swap, "swap")
+        attach_icon(btn_rev_h, "rev_h")
+        attach_icon(btn_rev_v, "rev_v")
+        order_box.Add(btn_swap, 1, wx.RIGHT, 4)
+        order_box.Add(btn_rev_h, 1, wx.RIGHT, 4)
+        order_box.Add(btn_rev_v, 1)
+        root.Add(order_box, 0, wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM, 8)
 
         # Pair Align section (reuses Gap / Pitch, Unit, and Measure by above)
         pair_box = wx.StaticBoxSizer(wx.VERTICAL, self, label="Pair Align (Group A <-> Group B)")
@@ -246,6 +260,9 @@ class AlignDistributePanel(scrolledpanel.ScrolledPanel):
         btn_space_v.Bind(wx.EVT_BUTTON, lambda _e: self._run_distribute(Axis.VERTICAL))
         btn_both_h.Bind(wx.EVT_BUTTON, lambda _e: self._run_both(Axis.HORIZONTAL))
         btn_both_v.Bind(wx.EVT_BUTTON, lambda _e: self._run_both(Axis.VERTICAL))
+        btn_swap.Bind(wx.EVT_BUTTON, self._run_swap)
+        btn_rev_h.Bind(wx.EVT_BUTTON, lambda _e: self._run_reverse(Axis.HORIZONTAL))
+        btn_rev_v.Bind(wx.EVT_BUTTON, lambda _e: self._run_reverse(Axis.VERTICAL))
         btn_set_a.Bind(wx.EVT_BUTTON, lambda _e: self._capture_group("A"))
         btn_set_b.Bind(wx.EVT_BUTTON, lambda _e: self._capture_group("B"))
         btn_clear_ab.Bind(wx.EVT_BUTTON, self._clear_groups)
@@ -607,4 +624,26 @@ class AlignDistributePanel(scrolledpanel.ScrolledPanel):
                 ref_mode=ref_mode,
             ),
             f"KiCad Toolkit: {label}",
+        )
+
+    def _run_swap(self, _event: wx.Event) -> None:
+        try:
+            adapter = self._get_adapter()
+            items, label = self._get_target_items(adapter)
+            if len(items) != 2:
+                self._set_status(f"Select exactly 2 footprints in {label} to swap.")
+                return
+            transforms = compute_swap_positions(items)
+            count = adapter.apply_transforms(transforms, "KiCad Toolkit: Swap 2 footprints")
+            self._set_status(f"Swapped positions of {count} footprint(s).")
+        except Exception as exc:
+            self._set_status(str(exc))
+            wx.MessageBox(str(exc), "KiCad Toolkit", style=wx.ICON_WARNING, parent=self)
+
+    def _run_reverse(self, axis: Axis) -> None:
+        ref_mode = self._selected_ref_mode()
+        label = "horizontally" if axis is Axis.HORIZONTAL else "vertically"
+        self._execute(
+            lambda items: compute_reverse_order(items, axis=axis, ref_mode=ref_mode),
+            f"KiCad Toolkit: Reverse order {label}",
         )

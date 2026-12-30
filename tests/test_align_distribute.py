@@ -17,6 +17,8 @@ from kicad_toolkit.tools.align_distribute import (
     compute_pair_align,
     compute_pair_auto_layout,
     compute_pair_distribute,
+    compute_reverse_order,
+    compute_swap_positions,
 )
 
 
@@ -402,3 +404,20 @@ def test_pair_auto_layout_rows() -> None:
     assert from_nm(by_id["d2"].new_position.x, Unit.MM) == 6.0
     assert from_nm(by_id["r2"].new_position.x, Unit.MM) == 6.0
     assert compute_pair_auto_layout([], group_b, Axis.HORIZONTAL) == []
+
+
+def test_swap_positions_and_reverse_order() -> None:
+    a = make_item("1", "D1", x_mm=10.0, y_mm=20.0, angle_deg=0.0)
+    b = make_item("2", "D2", x_mm=30.0, y_mm=40.0, angle_deg=90.0)
+    swapped = compute_swap_positions([a, b])
+    assert swapped[0].new_position == b.position
+    assert swapped[0].new_orientation_deg == 0.0
+    assert swapped[1].new_position == a.position
+    assert swapped[1].new_orientation_deg == 90.0
+    assert compute_swap_positions([a]) == []
+
+    c = make_item("3", "D3", x_mm=50.0, y_mm=60.0)
+    rev_h = compute_reverse_order([a, b, c], Axis.HORIZONTAL)
+    assert [from_nm(t.new_position.x, Unit.MM) for t in rev_h] == [50.0, 30.0, 10.0]
+    rev_v = compute_reverse_order([a, b, c], Axis.VERTICAL)
+    assert [from_nm(t.new_position.y, Unit.MM) for t in rev_v] == [60.0, 40.0, 20.0]

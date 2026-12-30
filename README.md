@@ -23,6 +23,7 @@ An extensible, always-on-top floating multi-tool palette for **KiCad 9+ / 10** b
   - Optional gap reusing the tab's `Gap / Pitch`, `Unit`, and `Measure by` controls, with **Gap side** (`Auto`, `Before`, `After`).
   - **Space Pairs H / V**: Space `(A_i, B_i)` pairs as **rigid units** using the separate **Row / Col gap** input so columns/rows stay cleanly separated and pair alignment never drifts. Uses the union bounding box in `BBOX` mode (prevents overlaps) and Group A's origin (or midpoint) in `ORIGIN` mode.
   - **Auto Columns / Auto Rows**: One-click full layout combining align A + align B + pair-align + rigid pair spacing in a single undoable commit.
+- **Swap & Reverse Order**: **Swap 2** exchanges the exact positions of two footprints; **Reverse H / V** flips the spatial order of 2+ footprints along X or Y while reusing the exact slot positions.
 - **Clean View Toggle**: Checkbox in the top header bar temporarily hides `F.SilkS`, `B.SilkS`, `F.Fab`, and `B.Fab` (pure viewport visibility toggle, restores exact previous state when unchecked or when closing the window).
 - **Scrollable Tool Panels**: Align & Space and Rotate In-Place scroll vertically so the palette stays compact on smaller screens.
 - **Visual Button Icons**: Programmatic 16×16 high-contrast white-badge icons on Align, Space, Pair Align, Space Pairs, Auto Columns/Rows, and Rotate buttons.

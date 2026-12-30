@@ -12,6 +12,8 @@ from .align_distribute import (
     compute_pair_align,
     compute_pair_auto_layout,
     compute_pair_distribute,
+    compute_reverse_order,
+    compute_swap_positions,
 )
 from .header_labels import (
     LabelLayerMode,
@@ -69,7 +71,9 @@ __all__ = [
     "compute_pair_align",
     "compute_pair_auto_layout",
     "compute_pair_distribute",
+    "compute_reverse_order",
     "compute_rotate_in_place",
+    "compute_swap_positions",
     "default_labels_for_header",
     "estimate_pcba_fees",
     "export_estimate_csv",

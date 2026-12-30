@@ -176,6 +176,33 @@ def make_icon(kind: str, size: int = 16) -> wx.Bitmap:
         dc.DrawRectangle(3, 10, 2, 3)
         dc.DrawRectangle(7, 10, 2, 3)
         dc.DrawRectangle(11, 10, 2, 3)
+    elif kind == "swap":
+        # Two opposing horizontal swap arrows
+        dc.SetPen(accent_thick)
+        dc.DrawLine(3, 5, 13, 5)
+        dc.DrawLine(3, 11, 13, 11)
+        dc.SetPen(fg_pen)
+        dc.SetBrush(fg_brush)
+        dc.DrawPolygon([wx.Point(14, 5), wx.Point(10, 2), wx.Point(10, 8)])
+        dc.DrawPolygon([wx.Point(2, 11), wx.Point(6, 8), wx.Point(6, 14)])
+    elif kind == "rev_h":
+        dc.SetPen(fg_pen)
+        dc.SetBrush(fg_brush)
+        dc.DrawRectangle(2, 5, 3, 6)
+        dc.SetPen(accent_pen)
+        dc.SetBrush(accent_brush)
+        dc.DrawRectangle(11, 5, 3, 6)
+        dc.SetPen(accent_thick)
+        dc.DrawLine(5, 8, 11, 8)
+    elif kind == "rev_v":
+        dc.SetPen(fg_pen)
+        dc.SetBrush(fg_brush)
+        dc.DrawRectangle(5, 2, 6, 3)
+        dc.SetPen(accent_pen)
+        dc.SetBrush(accent_brush)
+        dc.DrawRectangle(5, 11, 6, 3)
+        dc.SetPen(accent_thick)
+        dc.DrawLine(8, 5, 8, 11)
     elif kind == "rot_cw":
         dc.SetPen(accent_thick)
         dc.SetBrush(no_brush)
