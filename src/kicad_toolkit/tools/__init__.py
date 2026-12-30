@@ -15,6 +15,7 @@ from .align_distribute import (
     compute_reverse_order,
     compute_swap_positions,
 )
+from .circular_place import RadialRotateMode, compute_circular_placement
 from .header_labels import (
     LabelLayerMode,
     LabelOrientationMode,
@@ -61,11 +62,13 @@ __all__ = [
     "PairMode",
     "PairSide",
     "PivotMode",
+    "RadialRotateMode",
     "ReferenceMode",
     "SwapCandidate",
     "compute_align",
     "compute_align_and_distribute",
     "compute_bom_cost_estimate",
+    "compute_circular_placement",
     "compute_distribute",
     "compute_header_labels",
     "compute_pair_align",

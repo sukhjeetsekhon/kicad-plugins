@@ -9,6 +9,7 @@ import wx
 from .. import __version__
 from ..core.adapters import EditorAdapter, PcbIpcAdapter, SchematicAdapterStub
 from .align_panel import AlignDistributePanel
+from .circular_panel import CircularPanel
 from .header_labels_panel import HeaderLabelsPanel
 from .jlc_cost_panel import JlcCostPanel
 from .refdes_tidy_panel import RefDesTidyPanel
@@ -108,11 +109,17 @@ class KiCadToolkitFrame(wx.Frame):
             get_adapter=self._get_active_adapter,
             set_status=self._set_status,
         )
+        self.circular_panel = CircularPanel(
+            self.notebook,
+            get_adapter=self._get_active_adapter,
+            set_status=self._set_status,
+        )
         self.notebook.AddPage(self.align_panel, "Align && Space")
         self.notebook.AddPage(self.rotate_panel, "Rotate In-Place")
         self.notebook.AddPage(self.labels_panel, "Pin Labels")
         self.notebook.AddPage(self.jlc_cost_panel, "JLC Cost")
         self.notebook.AddPage(self.refdes_panel, "RefDes Tidy")
+        self.notebook.AddPage(self.circular_panel, "Circular")
 
         root.Add(self.notebook, 1, wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM, 6)
         panel.SetSizer(root)

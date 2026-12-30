@@ -61,6 +61,10 @@ An extensible, always-on-top floating multi-tool palette for **KiCad 9+ / 10** b
 - Apply to **selected footprints** or **all footprints on board** in a single undoable commit.
 - Batch resize `RefDes` height & stroke thickness (mm), normalize readable angle (`0°`, `90°`, `-90°`, `180°`), snap `RefDes` position (`Center`, `Above`, `Below`, `Left`, `Right` with offset), and batch Show/Hide `Reference` and `Value` fields.
 
+### 6. Circular / Radial Placement (`Circular` tab)
+- Arrange selected footprints evenly around a **circle or arc** with a **live 2D preview canvas**.
+- Controls for **Radius** (`mm`/`mil`/`in`), **Start angle**, **Sweep angle** (`360°` full circle or partial arc), and **Auto-rotate** (`Outward`, `Inward`, `Tangent`, or `Keep current`).
+
 ### Schematic Editor Status
 Tool math is decoupled behind an `EditorAdapter` protocol (`PcbIpcAdapter` today, `SchematicAdapterStub` placeholder ready for when KiCad's IPC API covers `eeschema` or a `.kicad_sch` adapter is added).
 
