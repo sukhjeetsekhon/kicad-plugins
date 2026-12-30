@@ -576,3 +576,26 @@ def compute_reverse_order(
         for item, new_pos in zip(ordered, reversed_positions, strict=True)
     }
     return [by_id[item.item_id] for item in items]
+
+
+def compute_mirror_formation(
+    items: Sequence[ItemSnapshot],
+    axis: Axis,
+    ref_mode: ReferenceMode = ReferenceMode.BBOX,
+) -> list[ItemTransform]:
+    """Mirror item positions across the selection's center along `axis`."""
+    if len(items) < 2:
+        return []
+    spans = [_item_span(i, axis, ref_mode) for i in items]
+    center = (min(s for s, _ in spans) + max(e for _, e in spans)) / 2.0
+    transforms: list[ItemTransform] = []
+    for item in items:
+        c = _item_center(item, axis, ref_mode)
+        delta = round(2.0 * center - 2.0 * c)
+        new_pos = (
+            Vec2(item.position.x + delta, item.position.y)
+            if axis is Axis.HORIZONTAL
+            else Vec2(item.position.x, item.position.y + delta)
+        )
+        transforms.append(ItemTransform(item.item_id, new_pos, item.orientation_deg))
+    return transforms

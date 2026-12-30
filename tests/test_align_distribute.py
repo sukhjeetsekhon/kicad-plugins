@@ -14,6 +14,7 @@ from kicad_toolkit.tools.align_distribute import (
     compute_align,
     compute_align_and_distribute,
     compute_distribute,
+    compute_mirror_formation,
     compute_pair_align,
     compute_pair_auto_layout,
     compute_pair_distribute,
@@ -421,3 +422,13 @@ def test_swap_positions_and_reverse_order() -> None:
     assert [from_nm(t.new_position.x, Unit.MM) for t in rev_h] == [50.0, 30.0, 10.0]
     rev_v = compute_reverse_order([a, b, c], Axis.VERTICAL)
     assert [from_nm(t.new_position.y, Unit.MM) for t in rev_v] == [60.0, 40.0, 20.0]
+
+
+def test_mirror_formation_preserves_spacing() -> None:
+    a = make_item("1", "D1", x_mm=0.0, y_mm=10.0)
+    b = make_item("2", "D2", x_mm=2.0, y_mm=10.0)
+    c = make_item("3", "D3", x_mm=10.0, y_mm=10.0)
+    # Envelope X center = 5.0 -> mirrored X = [10.0, 8.0, 0.0]
+    res = compute_mirror_formation([a, b, c], Axis.HORIZONTAL, ref_mode=ReferenceMode.ORIGIN)
+    assert [from_nm(t.new_position.x, Unit.MM) for t in res] == [10.0, 8.0, 0.0]
+    assert [from_nm(t.new_position.y, Unit.MM) for t in res] == [10.0, 10.0, 10.0]

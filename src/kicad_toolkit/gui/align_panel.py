@@ -19,6 +19,7 @@ from ..tools.align_distribute import (
     compute_align,
     compute_align_and_distribute,
     compute_distribute,
+    compute_mirror_formation,
     compute_pair_align,
     compute_pair_auto_layout,
     compute_pair_distribute,
@@ -129,16 +130,27 @@ class AlignDistributePanel(scrolledpanel.ScrolledPanel):
         both_box.Add(btn_both_v, 1)
         root.Add(both_box, 0, wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM, 8)
 
-        order_box = wx.StaticBoxSizer(wx.HORIZONTAL, self, label="Swap & Reverse Order")
+        order_box = wx.StaticBoxSizer(wx.VERTICAL, self, label="Swap, Reverse & Mirror")
+        order_row = wx.BoxSizer(wx.HORIZONTAL)
         btn_swap = wx.Button(self, label="Swap 2")
         btn_rev_h = wx.Button(self, label="Reverse H")
         btn_rev_v = wx.Button(self, label="Reverse V")
         attach_icon(btn_swap, "swap")
         attach_icon(btn_rev_h, "rev_h")
         attach_icon(btn_rev_v, "rev_v")
-        order_box.Add(btn_swap, 1, wx.RIGHT, 4)
-        order_box.Add(btn_rev_h, 1, wx.RIGHT, 4)
-        order_box.Add(btn_rev_v, 1)
+        order_row.Add(btn_swap, 1, wx.RIGHT, 4)
+        order_row.Add(btn_rev_h, 1, wx.RIGHT, 4)
+        order_row.Add(btn_rev_v, 1)
+        order_box.Add(order_row, 0, wx.EXPAND | wx.ALL, 4)
+
+        mirror_row = wx.BoxSizer(wx.HORIZONTAL)
+        btn_mir_x = wx.Button(self, label="Mirror X")
+        btn_mir_y = wx.Button(self, label="Mirror Y")
+        attach_icon(btn_mir_x, "mirror_h")
+        attach_icon(btn_mir_y, "mirror_v")
+        mirror_row.Add(btn_mir_x, 1, wx.RIGHT, 6)
+        mirror_row.Add(btn_mir_y, 1)
+        order_box.Add(mirror_row, 0, wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM, 4)
         root.Add(order_box, 0, wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM, 8)
 
         # Pair Align section (reuses Gap / Pitch, Unit, and Measure by above)
@@ -263,6 +275,8 @@ class AlignDistributePanel(scrolledpanel.ScrolledPanel):
         btn_swap.Bind(wx.EVT_BUTTON, self._run_swap)
         btn_rev_h.Bind(wx.EVT_BUTTON, lambda _e: self._run_reverse(Axis.HORIZONTAL))
         btn_rev_v.Bind(wx.EVT_BUTTON, lambda _e: self._run_reverse(Axis.VERTICAL))
+        btn_mir_x.Bind(wx.EVT_BUTTON, lambda _e: self._run_mirror(Axis.HORIZONTAL))
+        btn_mir_y.Bind(wx.EVT_BUTTON, lambda _e: self._run_mirror(Axis.VERTICAL))
         btn_set_a.Bind(wx.EVT_BUTTON, lambda _e: self._capture_group("A"))
         btn_set_b.Bind(wx.EVT_BUTTON, lambda _e: self._capture_group("B"))
         btn_clear_ab.Bind(wx.EVT_BUTTON, self._clear_groups)
@@ -646,4 +660,12 @@ class AlignDistributePanel(scrolledpanel.ScrolledPanel):
         self._execute(
             lambda items: compute_reverse_order(items, axis=axis, ref_mode=ref_mode),
             f"KiCad Toolkit: Reverse order {label}",
+        )
+
+    def _run_mirror(self, axis: Axis) -> None:
+        ref_mode = self._selected_ref_mode()
+        label = "across X center" if axis is Axis.HORIZONTAL else "across Y center"
+        self._execute(
+            lambda items: compute_mirror_formation(items, axis=axis, ref_mode=ref_mode),
+            f"KiCad Toolkit: Mirror formation {label}",
         )
