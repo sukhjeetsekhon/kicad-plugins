@@ -55,6 +55,7 @@ from .matrix_layout import (
     compute_matrix_layout,
     generate_slot_order,
 )
+from .quick_finder import FindField, filter_footprints
 from .rotate_in_place import (
     AngleMode,
     PivotMode,
@@ -70,6 +71,7 @@ __all__ = [
     "BomCostEstimate",
     "BomCostLine",
     "BomGroup",
+    "FindField",
     "LabelLayerMode",
     "LabelOrientationMode",
     "LabelSide",
@@ -105,6 +107,7 @@ __all__ = [
     "default_labels_for_header",
     "estimate_pcba_fees",
     "export_estimate_csv",
+    "filter_footprints",
     "generate_slot_order",
     "group_bom_footprints",
     "is_unconnected_net",

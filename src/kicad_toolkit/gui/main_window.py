@@ -10,6 +10,7 @@ from .. import __version__
 from ..core.adapters import EditorAdapter, PcbIpcAdapter, SchematicAdapterStub
 from .align_panel import AlignDistributePanel
 from .circular_panel import CircularPanel
+from .finder_panel import FinderPanel
 from .header_labels_panel import HeaderLabelsPanel
 from .jlc_cost_panel import JlcCostPanel
 from .matrix_panel import MatrixPanel
@@ -126,6 +127,11 @@ class KiCadToolkitFrame(wx.Frame):
             get_adapter=self._get_active_adapter,
             set_status=self._set_status,
         )
+        self.finder_panel = FinderPanel(
+            self.notebook,
+            get_adapter=self._get_active_adapter,
+            set_status=self._set_status,
+        )
         self.notebook.AddPage(self.align_panel, "Align && Space")
         self.notebook.AddPage(self.rotate_panel, "Rotate In-Place")
         self.notebook.AddPage(self.labels_panel, "Pin Labels")
@@ -134,6 +140,7 @@ class KiCadToolkitFrame(wx.Frame):
         self.notebook.AddPage(self.circular_panel, "Circular")
         self.notebook.AddPage(self.matrix_panel, "Matrix")
         self.notebook.AddPage(self.stats_panel, "Stats")
+        self.notebook.AddPage(self.finder_panel, "Finder")
 
         root.Add(self.notebook, 1, wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM, 6)
         panel.SetSizer(root)
