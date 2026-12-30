@@ -144,3 +144,28 @@ class BomFootprint:
     pad_count: int
     exclude_from_bom: bool = False
     side: str = "F"  # "F" (front/top) or "B" (back/bottom)
+
+
+class RefPlacement(str, Enum):
+    """Target position for a footprint's RefDes relative to its bounding box."""
+
+    KEEP = "keep"
+    CENTER = "center"
+    ABOVE = "above"
+    BELOW = "below"
+    LEFT = "left"
+    RIGHT = "right"
+
+
+@dataclass(frozen=True)
+class FieldTidySpec:
+    """Batch styling and placement rule for footprint Reference/Value fields."""
+
+    scope_all: bool = False
+    ref_placement: RefPlacement = RefPlacement.KEEP
+    ref_offset_nm: int = 500_000
+    ref_height_nm: int | None = None
+    ref_thickness_nm: int | None = None
+    ref_angle_deg: float | None = None
+    ref_visible: bool | None = None
+    value_visible: bool | None = None

@@ -5,6 +5,7 @@ from __future__ import annotations
 import pytest
 
 from kicad_toolkit.core.adapters import AdapterError, SchematicAdapterStub
+from kicad_toolkit.core.models import FieldTidySpec
 
 
 def test_schematic_adapter_stub_reports_unavailable() -> None:
@@ -28,3 +29,5 @@ def test_schematic_adapter_stub_reports_unavailable() -> None:
         stub.get_bom_footprints()
     with pytest.raises(AdapterError):
         stub.select_items_by_ids(["1"])
+    with pytest.raises(AdapterError):
+        stub.tidy_footprint_fields(FieldTidySpec(), "noop")

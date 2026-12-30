@@ -57,6 +57,10 @@ An extensible, always-on-top floating multi-tool palette for **KiCad 9+ / 10** b
 - **Basic / Preferred Swap Finder**: Select any row and click **Find Basic Swap** to search JLCPCB for in-stock Basic/Preferred replacements, ranked by total `$` savings (including eliminating the `$3.00` Extended feeder fee), with **Apply to Estimate**, **Copy LCSC**, and **Open on LCSC** actions.
 - **Select on PCB** highlights all footprints using the selected LCSC row, and **Export CSV** saves a full cost report.
 
+### 5. RefDes / Silkscreen Tidy (`RefDes Tidy` tab)
+- Apply to **selected footprints** or **all footprints on board** in a single undoable commit.
+- Batch resize `RefDes` height & stroke thickness (mm), normalize readable angle (`0°`, `90°`, `-90°`, `180°`), snap `RefDes` position (`Center`, `Above`, `Below`, `Left`, `Right` with offset), and batch Show/Hide `Reference` and `Value` fields.
+
 ### Schematic Editor Status
 Tool math is decoupled behind an `EditorAdapter` protocol (`PcbIpcAdapter` today, `SchematicAdapterStub` placeholder ready for when KiCad's IPC API covers `eeschema` or a `.kicad_sch` adapter is added).
 

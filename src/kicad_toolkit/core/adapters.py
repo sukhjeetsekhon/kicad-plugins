@@ -13,10 +13,12 @@ from .models import (
     BoardTextSpec,
     BomFootprint,
     BoundingBox,
+    FieldTidySpec,
     HeaderSnapshot,
     ItemSnapshot,
     ItemTransform,
     PadSnapshot,
+    RefPlacement,
     SilkLayer,
     TextJustify,
     Vec2,
@@ -83,6 +85,10 @@ class EditorAdapter(Protocol):
         """Select the specified footprints on the active PCB canvas."""
         ...
 
+    def tidy_footprint_fields(self, spec: FieldTidySpec, description: str) -> int:
+        """Batch update Reference/Value field size, angle, position, and visibility."""
+        ...
+
 
 class SchematicAdapterStub:
     """Placeholder adapter for future KiCad Schematic Editor support."""
@@ -138,6 +144,11 @@ class SchematicAdapterStub:
         )
 
     def select_items_by_ids(self, item_ids: Sequence[str]) -> int:
+        raise AdapterError(
+            "Live Schematic Editor editing is not yet available via the KiCad IPC API."
+        )
+
+    def tidy_footprint_fields(self, spec: FieldTidySpec, description: str) -> int:
         raise AdapterError(
             "Live Schematic Editor editing is not yet available via the KiCad IPC API."
         )
@@ -607,3 +618,67 @@ class PcbIpcAdapter:
             return len(targets)
         except Exception as exc:
             raise AdapterError(f"Could not select footprints on PCB: {exc}") from exc
+
+    def tidy_footprint_fields(self, spec: FieldTidySpec, description: str) -> int:
+        board = self._get_board()
+        from kipy.board_types import FootprintInstance
+        from kipy.geometry import Vector2
+
+        if spec.scope_all:
+            footprints = list(board.get_footprints())
+        else:
+            try:
+                selection = board.get_selection(types=[FootprintInstance])
+            except TypeError:
+                selection = [
+                    item for item in board.get_selection() if isinstance(item, FootprintInstance)
+                ]
+            footprints = list(selection)
+
+        if not footprints:
+            return 0
+
+        bboxes: dict[str, BoundingBox] = {}
+        if spec.ref_placement is not RefPlacement.KEEP:
+            for snap in self._snapshot_footprints(board, footprints):
+                bboxes[snap.item_id] = snap.bbox
+
+        for fp in footprints:
+            ref_field = fp.reference_field
+            ref_text = ref_field.text
+            attrs = ref_text.attributes
+            if spec.ref_height_nm is not None:
+                attrs.size = Vector2.from_xy(spec.ref_height_nm, spec.ref_height_nm)
+            if spec.ref_thickness_nm is not None:
+                attrs.stroke_width = spec.ref_thickness_nm
+            if spec.ref_angle_deg is not None:
+                attrs.angle = float(spec.ref_angle_deg)
+            if spec.ref_visible is not None:
+                ref_field.visible = spec.ref_visible
+            if spec.value_visible is not None:
+                fp.value_field.visible = spec.value_visible
+
+            bb = bboxes.get(str(fp.id.value))
+            if bb is not None and spec.ref_placement is not RefPlacement.KEEP:
+                c = bb.center
+                off = spec.ref_offset_nm
+                if spec.ref_placement is RefPlacement.CENTER:
+                    nx, ny = c.x, c.y
+                elif spec.ref_placement is RefPlacement.ABOVE:
+                    nx, ny = c.x, bb.min_y - off
+                elif spec.ref_placement is RefPlacement.BELOW:
+                    nx, ny = c.x, bb.max_y + off
+                elif spec.ref_placement is RefPlacement.LEFT:
+                    nx, ny = bb.min_x - off, c.y
+                else:
+                    nx, ny = bb.max_x + off, c.y
+                ref_text.position = Vector2.from_xy(nx, ny)
+
+        commit = board.begin_commit()
+        try:
+            board.update_items(footprints)
+            board.push_commit(commit, description)
+        except Exception as exc:
+            board.drop_commit(commit)
+            raise AdapterError(f"Failed to tidy footprint fields: {exc}") from exc
+        return len(footprints)
