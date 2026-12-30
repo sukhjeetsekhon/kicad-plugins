@@ -16,7 +16,12 @@ from .align_distribute import (
     compute_reverse_order,
     compute_swap_positions,
 )
-from .board_stats import BoardStatsReport, analyze_board_stats
+from .board_stats import (
+    BoardStatsReport,
+    analyze_board_stats,
+    compute_center_on_board,
+    compute_corner_mounting_holes,
+)
 from .circular_place import RadialRotateMode, compute_circular_placement
 from .header_labels import (
     LabelLayerMode,
@@ -84,7 +89,9 @@ __all__ = [
     "compute_align",
     "compute_align_and_distribute",
     "compute_bom_cost_estimate",
+    "compute_center_on_board",
     "compute_circular_placement",
+    "compute_corner_mounting_holes",
     "compute_distribute",
     "compute_header_labels",
     "compute_matrix_layout",

@@ -8,7 +8,13 @@ import wx
 import wx.lib.scrolledpanel as scrolledpanel
 
 from ..core.adapters import EditorAdapter
-from ..tools.board_stats import BoardStatsReport, analyze_board_stats
+from ..core.units import Unit, to_nm
+from ..tools.board_stats import (
+    BoardStatsReport,
+    analyze_board_stats,
+    compute_center_on_board,
+    compute_corner_mounting_holes,
+)
 
 
 class StatsPanel(scrolledpanel.ScrolledPanel):
@@ -59,8 +65,32 @@ class StatsPanel(scrolledpanel.ScrolledPanel):
         check_box.Add(btn_sel_missing, 0, wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM, 4)
         root.Add(check_box, 0, wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM, 8)
 
+        holes_box = wx.StaticBoxSizer(wx.VERTICAL, self, label="Mounting Holes & Board Center")
+        inset_row = wx.BoxSizer(wx.HORIZONTAL)
+        inset_row.Add(
+            wx.StaticText(self, label="Corner inset X / Y (mm):"),
+            0,
+            wx.ALIGN_CENTER_VERTICAL | wx.RIGHT,
+            6,
+        )
+        self.inset_x_input = wx.TextCtrl(self, value="3.5", size=(52, -1))
+        self.inset_y_input = wx.TextCtrl(self, value="3.5", size=(52, -1))
+        inset_row.Add(self.inset_x_input, 1, wx.RIGHT, 4)
+        inset_row.Add(self.inset_y_input, 1)
+        holes_box.Add(inset_row, 0, wx.EXPAND | wx.ALL, 4)
+
+        hole_btns = wx.BoxSizer(wx.HORIZONTAL)
+        btn_corners = wx.Button(self, label="Snap Holes to Corners")
+        btn_center = wx.Button(self, label="Center on Board")
+        hole_btns.Add(btn_corners, 1, wx.RIGHT, 6)
+        hole_btns.Add(btn_center, 1)
+        holes_box.Add(hole_btns, 0, wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM, 4)
+        root.Add(holes_box, 0, wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM, 8)
+
         btn_scan.Bind(wx.EVT_BUTTON, self._on_scan)
         btn_sel_missing.Bind(wx.EVT_BUTTON, self._on_select_missing)
+        btn_corners.Bind(wx.EVT_BUTTON, self._on_snap_corners)
+        btn_center.Bind(wx.EVT_BUTTON, self._on_center_on_board)
 
         self.SetSizer(root)
         self.SetupScrolling(scroll_x=False, scroll_y=True)
@@ -108,6 +138,52 @@ class StatsPanel(scrolledpanel.ScrolledPanel):
         try:
             count = self._get_adapter().select_items_by_ids(self._last_report.missing_lcsc_ids)
             self._set_status(f"Selected {count} missing-LCSC footprint(s).")
+        except Exception as exc:
+            self._set_status(str(exc))
+            wx.MessageBox(str(exc), "KiCad Toolkit", style=wx.ICON_WARNING, parent=self)
+
+    def _on_snap_corners(self, _event: wx.Event) -> None:
+        try:
+            ix = to_nm(float(self.inset_x_input.GetValue().strip()), Unit.MM)
+            iy = to_nm(float(self.inset_y_input.GetValue().strip()), Unit.MM)
+        except ValueError:
+            wx.MessageBox("Invalid corner inset value.", "KiCad Toolkit", parent=self)
+            return
+        try:
+            adapter = self._get_adapter()
+            snap = adapter.get_board_stats_snapshot()
+            if snap.edge_bbox is None:
+                self._set_status("No Edge.Cuts outline found on board.")
+                return
+            items = adapter.get_selected_items()
+            if not items:
+                self._set_status("Select 1 to 4 mounting hole footprints first.")
+                return
+            transforms = compute_corner_mounting_holes(items, snap.edge_bbox, ix, iy)
+            count = adapter.apply_transforms(
+                transforms, "KiCad Toolkit: Snap mounting holes to corners"
+            )
+            self._set_status(f"Snapped {count} hole(s) to inset board corners.")
+        except Exception as exc:
+            self._set_status(str(exc))
+            wx.MessageBox(str(exc), "KiCad Toolkit", style=wx.ICON_WARNING, parent=self)
+
+    def _on_center_on_board(self, _event: wx.Event) -> None:
+        try:
+            adapter = self._get_adapter()
+            snap = adapter.get_board_stats_snapshot()
+            if snap.edge_bbox is None:
+                self._set_status("No Edge.Cuts outline found on board.")
+                return
+            items = adapter.get_selected_items()
+            if not items:
+                self._set_status("Select at least 1 footprint to center on board.")
+                return
+            transforms = compute_center_on_board(items, snap.edge_bbox)
+            count = adapter.apply_transforms(
+                transforms, "KiCad Toolkit: Center selection on board"
+            )
+            self._set_status(f"Centered {count} footprint(s) on board outline.")
         except Exception as exc:
             self._set_status(str(exc))
             wx.MessageBox(str(exc), "KiCad Toolkit", style=wx.ICON_WARNING, parent=self)
