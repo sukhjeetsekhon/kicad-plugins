@@ -169,3 +169,26 @@ class FieldTidySpec:
     ref_angle_deg: float | None = None
     ref_visible: bool | None = None
     value_visible: bool | None = None
+
+
+@dataclass(frozen=True)
+class BoardFootprintInfo:
+    """Rich snapshot of a PCB footprint for pre-fab stats and quick finder."""
+
+    item_id: str
+    reference: str
+    value: str
+    lcsc: str
+    side: str  # "F" or "B"
+    mount_type: str  # "SMD", "THT", or "Other"
+    bbox: BoundingBox
+    nets: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class BoardStatsSnapshot:
+    """Board-level snapshot used by Pre-Fab Stats and Mounting Hole placement."""
+
+    edge_bbox: BoundingBox | None
+    copper_layers: int
+    footprints: tuple[BoardFootprintInfo, ...]

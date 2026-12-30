@@ -15,6 +15,7 @@ from .jlc_cost_panel import JlcCostPanel
 from .matrix_panel import MatrixPanel
 from .refdes_tidy_panel import RefDesTidyPanel
 from .rotate_panel import RotateInPlacePanel
+from .stats_panel import StatsPanel
 
 # KiCad 9/10 reports "F.Silkscreen" / "B.Silkscreen" (include legacy "F.SilkS" / "B.SilkS" too).
 _CLEAN_VIEW_LAYERS = (
@@ -120,6 +121,11 @@ class KiCadToolkitFrame(wx.Frame):
             get_adapter=self._get_active_adapter,
             set_status=self._set_status,
         )
+        self.stats_panel = StatsPanel(
+            self.notebook,
+            get_adapter=self._get_active_adapter,
+            set_status=self._set_status,
+        )
         self.notebook.AddPage(self.align_panel, "Align && Space")
         self.notebook.AddPage(self.rotate_panel, "Rotate In-Place")
         self.notebook.AddPage(self.labels_panel, "Pin Labels")
@@ -127,6 +133,7 @@ class KiCadToolkitFrame(wx.Frame):
         self.notebook.AddPage(self.refdes_panel, "RefDes Tidy")
         self.notebook.AddPage(self.circular_panel, "Circular")
         self.notebook.AddPage(self.matrix_panel, "Matrix")
+        self.notebook.AddPage(self.stats_panel, "Stats")
 
         root.Add(self.notebook, 1, wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM, 6)
         panel.SetSizer(root)

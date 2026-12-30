@@ -8,6 +8,8 @@ from .adapters import (
 )
 from .models import (
     Anchor,
+    BoardFootprintInfo,
+    BoardStatsSnapshot,
     BoardTextSpec,
     BomFootprint,
     BoundingBox,
@@ -26,6 +28,8 @@ from .units import Unit, from_nm, to_nm
 __all__ = [
     "AdapterError",
     "Anchor",
+    "BoardFootprintInfo",
+    "BoardStatsSnapshot",
     "BoardTextSpec",
     "BomFootprint",
     "BoundingBox",

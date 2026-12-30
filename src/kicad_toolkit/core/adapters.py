@@ -10,6 +10,8 @@ from collections.abc import Sequence
 from typing import Protocol
 
 from .models import (
+    BoardFootprintInfo,
+    BoardStatsSnapshot,
     BoardTextSpec,
     BomFootprint,
     BoundingBox,
@@ -89,6 +91,10 @@ class EditorAdapter(Protocol):
         """Batch update Reference/Value field size, angle, position, and visibility."""
         ...
 
+    def get_board_stats_snapshot(self) -> BoardStatsSnapshot:
+        """Return Edge.Cuts bounding box, copper layer count, and footprint metadata."""
+        ...
+
 
 class SchematicAdapterStub:
     """Placeholder adapter for future KiCad Schematic Editor support."""
@@ -149,6 +155,11 @@ class SchematicAdapterStub:
         )
 
     def tidy_footprint_fields(self, spec: FieldTidySpec, description: str) -> int:
+        raise AdapterError(
+            "Live Schematic Editor editing is not yet available via the KiCad IPC API."
+        )
+
+    def get_board_stats_snapshot(self) -> BoardStatsSnapshot:
         raise AdapterError(
             "Live Schematic Editor editing is not yet available via the KiCad IPC API."
         )
@@ -682,3 +693,100 @@ class PcbIpcAdapter:
             board.drop_commit(commit)
             raise AdapterError(f"Failed to tidy footprint fields: {exc}") from exc
         return len(footprints)
+
+    def get_board_stats_snapshot(self) -> BoardStatsSnapshot:
+        board = self._get_board()
+        try:
+            copper_layers = int(board.get_copper_layer_count())
+        except Exception:
+            copper_layers = 2
+
+        edge_bbox: BoundingBox | None = None
+        try:
+            edge_layer = board.get_layer_by_name("Edge.Cuts")
+            shapes = [s for s in board.get_shapes() if getattr(s, "layer", None) == edge_layer]
+            if shapes:
+                bbs = board.get_item_bounding_box(shapes, include_text=False)
+                if bbs:
+                    min_x = min(int(b.pos.x) for b in bbs)
+                    min_y = min(int(b.pos.y) for b in bbs)
+                    max_x = max(int(b.pos.x) + int(b.size.x) for b in bbs)
+                    max_y = max(int(b.pos.y) + int(b.size.y) for b in bbs)
+                    edge_bbox = BoundingBox(min_x, min_y, max_x, max_y)
+        except Exception:
+            edge_bbox = None
+
+        try:
+            footprints = list(board.get_footprints())
+        except Exception as exc:
+            raise AdapterError(f"Could not read board footprints: {exc}") from exc
+
+        snaps = {s.item_id: s for s in self._snapshot_footprints(board, footprints)}
+        lcsc_keys = ("lcsc", "lcsc part", "lcsc#", "lcsc_part", "jlcpcb", "part number")
+        infos: list[BoardFootprintInfo] = []
+        for fp in footprints:
+            fp_id = str(fp.id.value)
+            snap = snaps.get(fp_id)
+            if snap is None:
+                continue
+            try:
+                value = str(fp.value_field.text.value)
+            except Exception:
+                value = ""
+
+            lcsc = ""
+            try:
+                for item in getattr(fp, "texts_and_fields", ()):
+                    name = str(getattr(item, "name", "") or "").strip().lower()
+                    if name in lcsc_keys:
+                        text_obj = getattr(item, "text", None)
+                        raw = str(getattr(text_obj, "value", "") or "").strip().upper()
+                        if raw:
+                            lcsc = raw
+                            break
+            except Exception:
+                pass
+
+            layer_val = str(getattr(fp, "layer", ""))
+            is_bottom = "BL_B_" in layer_val or "B_Cu" in layer_val or "B.Cu" in layer_val
+            side = "B" if is_bottom else "F"
+
+            attrs = getattr(fp, "attributes", None)
+            mount_type = "Other"
+            if attrs is not None:
+                mt = str(getattr(attrs, "mount_type", "")).upper()
+                if "SMD" in mt:
+                    mount_type = "SMD"
+                elif "THT" in mt or "THROUGH" in mt:
+                    mount_type = "THT"
+
+            nets: set[str] = set()
+            try:
+                defn = getattr(fp, "definition", None)
+                pads = list(defn.pads) if defn is not None and hasattr(defn, "pads") else []
+                for pad in pads:
+                    net_obj = getattr(pad, "net", None)
+                    nname = str(getattr(net_obj, "name", "") or "").strip()
+                    if nname:
+                        nets.add(nname)
+            except Exception:
+                pass
+
+            infos.append(
+                BoardFootprintInfo(
+                    item_id=fp_id,
+                    reference=snap.reference,
+                    value=value,
+                    lcsc=lcsc,
+                    side=side,
+                    mount_type=mount_type,
+                    bbox=snap.bbox,
+                    nets=tuple(sorted(nets)),
+                )
+            )
+
+        return BoardStatsSnapshot(
+            edge_bbox=edge_bbox,
+            copper_layers=copper_layers,
+            footprints=tuple(infos),
+        )

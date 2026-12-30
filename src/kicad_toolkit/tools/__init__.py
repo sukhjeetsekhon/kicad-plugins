@@ -15,6 +15,7 @@ from .align_distribute import (
     compute_reverse_order,
     compute_swap_positions,
 )
+from .board_stats import BoardStatsReport, analyze_board_stats
 from .circular_place import RadialRotateMode, compute_circular_placement
 from .header_labels import (
     LabelLayerMode,
@@ -59,6 +60,7 @@ __all__ = [
     "AngleMode",
     "AssemblyTier",
     "Axis",
+    "BoardStatsReport",
     "BomCostEstimate",
     "BomCostLine",
     "BomGroup",
@@ -76,6 +78,7 @@ __all__ = [
     "ReferenceMode",
     "StartCorner",
     "SwapCandidate",
+    "analyze_board_stats",
     "auto_grid_dims",
     "compute_align",
     "compute_align_and_distribute",

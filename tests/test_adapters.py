@@ -31,3 +31,5 @@ def test_schematic_adapter_stub_reports_unavailable() -> None:
         stub.select_items_by_ids(["1"])
     with pytest.raises(AdapterError):
         stub.tidy_footprint_fields(FieldTidySpec(), "noop")
+    with pytest.raises(AdapterError):
+        stub.get_board_stats_snapshot()
