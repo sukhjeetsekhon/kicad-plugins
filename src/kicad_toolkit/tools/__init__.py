@@ -55,6 +55,11 @@ from .matrix_layout import (
     compute_matrix_layout,
     generate_slot_order,
 )
+from .place_by_sch import (
+    SchematicSymbolPos,
+    compute_place_by_schematic,
+    parse_schematic_symbols,
+)
 from .quick_finder import FindField, filter_footprints
 from .rotate_in_place import (
     AngleMode,
@@ -62,6 +67,7 @@ from .rotate_in_place import (
     compute_rotate_in_place,
     normalize_angle_deg,
 )
+from .snap_to_grid import compute_snap_to_grid
 
 __all__ = [
     "AngleMode",
@@ -84,6 +90,7 @@ __all__ = [
     "PivotMode",
     "RadialRotateMode",
     "ReferenceMode",
+    "SchematicSymbolPos",
     "StartCorner",
     "SwapCandidate",
     "analyze_board_stats",
@@ -101,8 +108,10 @@ __all__ = [
     "compute_pair_align",
     "compute_pair_auto_layout",
     "compute_pair_distribute",
+    "compute_place_by_schematic",
     "compute_reverse_order",
     "compute_rotate_in_place",
+    "compute_snap_to_grid",
     "compute_swap_positions",
     "default_labels_for_header",
     "estimate_pcba_fees",
@@ -113,6 +122,7 @@ __all__ = [
     "is_unconnected_net",
     "label_group_name",
     "normalize_angle_deg",
+    "parse_schematic_symbols",
     "rank_swap_candidates",
     "resolve_layers",
     "strip_net_prefix",

@@ -33,3 +33,7 @@ def test_schematic_adapter_stub_reports_unavailable() -> None:
         stub.tidy_footprint_fields(FieldTidySpec(), "noop")
     with pytest.raises(AdapterError):
         stub.get_board_stats_snapshot()
+    with pytest.raises(AdapterError):
+        stub.get_all_items()
+    with pytest.raises(AdapterError):
+        stub.get_board_schematic_path()

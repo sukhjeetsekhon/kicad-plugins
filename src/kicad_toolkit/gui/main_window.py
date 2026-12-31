@@ -10,8 +10,10 @@ from .. import __version__
 from ..core.adapters import EditorAdapter, PcbIpcAdapter, SchematicAdapterStub
 from ..core.settings import ToolkitSettings, load_settings, save_settings
 from .align_panel import AlignDistributePanel
+from .by_sch_panel import BySchPanel
 from .circular_panel import CircularPanel
 from .finder_panel import FinderPanel
+from .grid_panel import GridPanel
 from .header_labels_panel import HeaderLabelsPanel
 from .jlc_cost_panel import JlcCostPanel
 from .matrix_panel import MatrixPanel
@@ -135,6 +137,16 @@ class KiCadToolkitFrame(wx.Frame):
             get_adapter=self._get_active_adapter,
             set_status=self._set_status,
         )
+        self.grid_panel = GridPanel(
+            self.notebook,
+            get_adapter=self._get_active_adapter,
+            set_status=self._set_status,
+        )
+        self.by_sch_panel = BySchPanel(
+            self.notebook,
+            get_adapter=self._get_active_adapter,
+            set_status=self._set_status,
+        )
         self.notebook.AddPage(self.align_panel, "Align && Space")
         self.notebook.AddPage(self.rotate_panel, "Rotate In-Place")
         self.notebook.AddPage(self.labels_panel, "Pin Labels")
@@ -144,6 +156,8 @@ class KiCadToolkitFrame(wx.Frame):
         self.notebook.AddPage(self.matrix_panel, "Matrix")
         self.notebook.AddPage(self.stats_panel, "Stats")
         self.notebook.AddPage(self.finder_panel, "Finder")
+        self.notebook.AddPage(self.grid_panel, "Grid")
+        self.notebook.AddPage(self.by_sch_panel, "By Sch")
 
         root.Add(self.notebook, 1, wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM, 6)
         panel.SetSizer(root)
@@ -222,6 +236,9 @@ class KiCadToolkitFrame(wx.Frame):
         self.refdes_panel.thick_input.SetValue(s.refdes_thickness)
         self.stats_panel.inset_x_input.SetValue(s.hole_inset_x)
         self.stats_panel.inset_y_input.SetValue(s.hole_inset_y)
+        self.grid_panel.grid_input.SetValue(s.grid_size)
+        self.grid_panel.unit_choice.SetSelection(max(0, min(2, s.grid_unit_idx)))
+        self.by_sch_panel.scale_input.SetValue(s.sch_scale)
 
     def _collect_settings(self) -> ToolkitSettings:
         return ToolkitSettings(
@@ -242,6 +259,9 @@ class KiCadToolkitFrame(wx.Frame):
             refdes_thickness=self.refdes_panel.thick_input.GetValue(),
             hole_inset_x=self.stats_panel.inset_x_input.GetValue(),
             hole_inset_y=self.stats_panel.inset_y_input.GetValue(),
+            grid_size=self.grid_panel.grid_input.GetValue(),
+            grid_unit_idx=self.grid_panel.unit_choice.GetSelection(),
+            sch_scale=self.by_sch_panel.scale_input.GetValue(),
         )
 
     def _on_close(self, event: wx.CloseEvent) -> None:
