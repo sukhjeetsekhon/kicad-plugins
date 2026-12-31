@@ -77,6 +77,14 @@ An extensible, always-on-top floating multi-tool palette for **KiCad 9+ / 10** b
 ### 9. Component / Net Quick Finder (`Finder` tab)
 - Live search across all board footprints by **RefDes**, **Value**, **LCSC**, or **Net**, with **Select Highlighted** and **Select All Matches** buttons.
 
+### 10. Snap to Grid (`Grid` tab)
+- Snap selected or **all footprints on the board** to a custom grid (`mm`/`mil`/`in`) with quick presets (`0.5`, `1.0`, `1.27`, `2.54 mm`).
+- Toggle between **Footprint origin** (default) and **Bounding box center**.
+
+### 11. Place By Schematic (`By Sch` tab)
+- Auto-detects the sibling `.kicad_sch` next to the open PCB (with a **Browse...** fallback) using a built-in zero-dependency S-expression parser.
+- Supports **recursive hierarchical sub-sheets**, **Scale multiplier** (default `0.5x`, presets `0.25x`/`0.5x`/`0.75x`/`1.0x`), **All vs Selected** scope, and optional **symbol rotation sync**.
+
 ### Saved Presets / Settings
 - Your preferred gaps, units, RefDes sizes, header label defaults, JLCPCB fees, mounting-hole insets, and **On top** toggle persist automatically across sessions in `~/.config/kicad-toolkit/settings.json`.
 

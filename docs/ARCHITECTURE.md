@@ -19,9 +19,11 @@ src/kicad_toolkit/
 │   ├── circular_place.py        # Tool 6: Circular / Radial Placement
 │   ├── matrix_layout.py         # Tool 7: Matrix / Array Layout Visualizer
 │   ├── board_stats.py           # Tool 8: Pre-Fab Stats, Mounting Holes & Board Center
-│   └── quick_finder.py          # Tool 9: Component / Net Quick Finder
+│   ├── quick_finder.py          # Tool 9: Component / Net Quick Finder
+│   ├── snap_to_grid.py          # Tool 10: Snap to Grid
+│   └── place_by_sch.py          # Tool 11: Place By Schematic (stdlib S-expr parser)
 └── gui/
-    ├── main_window.py           # Floating 9-tab palette, Clean View toggle, SW_HIDE fix
+    ├── main_window.py           # Floating 11-tab palette, Clean View toggle, SW_HIDE fix
     ├── icons.py                 # Programmatic 16x16 white-badge button icons
     ├── align_panel.py           # UI for Tool 1 (scrollable)
     ├── rotate_panel.py          # UI for Tool 2 (scrollable)
@@ -32,7 +34,9 @@ src/kicad_toolkit/
     ├── circular_panel.py        # UI for Tool 6 (scrollable + 2D preview)
     ├── matrix_panel.py          # UI for Tool 7 (scrollable + drag-to-space 2D preview)
     ├── stats_panel.py           # UI for Tool 8 (scrollable)
-    └── finder_panel.py          # UI for Tool 9
+    ├── finder_panel.py          # UI for Tool 9
+    ├── grid_panel.py            # UI for Tool 10 (scrollable)
+    └── by_sch_panel.py          # UI for Tool 11 (scrollable)
 ```
 
 ## Design Principles
