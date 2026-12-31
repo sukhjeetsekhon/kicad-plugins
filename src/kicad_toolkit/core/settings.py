@@ -30,6 +30,9 @@ class ToolkitSettings:
     refdes_thickness: str = "0.15"
     hole_inset_x: str = "3.5"
     hole_inset_y: str = "3.5"
+    grid_size: str = "1.0"
+    grid_unit_idx: int = 0
+    sch_scale: str = "0.5"
 
 
 def load_settings(path: Path = DEFAULT_SETTINGS_PATH) -> ToolkitSettings:

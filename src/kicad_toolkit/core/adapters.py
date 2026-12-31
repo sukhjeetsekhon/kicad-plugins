@@ -95,6 +95,14 @@ class EditorAdapter(Protocol):
         """Return Edge.Cuts bounding box, copper layer count, and footprint metadata."""
         ...
 
+    def get_all_items(self) -> list[ItemSnapshot]:
+        """Return snapshots of all footprints on the active board."""
+        ...
+
+    def get_board_schematic_path(self) -> str | None:
+        """Return the likely sibling `.kicad_sch` path for the open board, if known."""
+        ...
+
 
 class SchematicAdapterStub:
     """Placeholder adapter for future KiCad Schematic Editor support."""
@@ -160,6 +168,16 @@ class SchematicAdapterStub:
         )
 
     def get_board_stats_snapshot(self) -> BoardStatsSnapshot:
+        raise AdapterError(
+            "Live Schematic Editor editing is not yet available via the KiCad IPC API."
+        )
+
+    def get_all_items(self) -> list[ItemSnapshot]:
+        raise AdapterError(
+            "Live Schematic Editor editing is not yet available via the KiCad IPC API."
+        )
+
+    def get_board_schematic_path(self) -> str | None:
         raise AdapterError(
             "Live Schematic Editor editing is not yet available via the KiCad IPC API."
         )
@@ -790,3 +808,32 @@ class PcbIpcAdapter:
             copper_layers=copper_layers,
             footprints=tuple(infos),
         )
+
+    def get_all_items(self) -> list[ItemSnapshot]:
+        board = self._get_board()
+        try:
+            footprints = list(board.get_footprints())
+        except Exception as exc:
+            raise AdapterError(f"Could not read board footprints: {exc}") from exc
+        return self._snapshot_footprints(board, footprints)
+
+    def get_board_schematic_path(self) -> str | None:
+        from pathlib import Path
+
+        board = self._get_board()
+        try:
+            doc = board.document
+            proj = getattr(doc, "project", None)
+            proj_path = str(getattr(proj, "path", "") or "")
+            board_name = str(getattr(board, "name", "") or "")
+            if proj_path and board_name:
+                candidate = Path(proj_path) / f"{Path(board_name).stem}.kicad_sch"
+                if candidate.exists():
+                    return str(candidate)
+            if proj_path:
+                schs = sorted(Path(proj_path).glob("*.kicad_sch"))
+                if schs:
+                    return str(schs[0])
+        except Exception:
+            return None
+        return None
