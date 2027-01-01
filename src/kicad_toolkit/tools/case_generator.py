@@ -652,7 +652,9 @@ def build_case_meshes(
             side_holes[side],
         )
 
-    # Lower standoffs (support bottom of PCB) using print-friendly pilot bores
+    # Base-only standoffs rising from floor to bottom of lid (tray_top_z),
+    # with print-friendly self-tapping pilot bores.
+    full_standoff_h = max(params.standoff_height_mm, tray_top_z - params.floor_mm)
     for st in standoffs:
         if not st.enabled:
             continue
@@ -661,7 +663,7 @@ def build_case_meshes(
             st.x_mm,
             st.y_mm,
             params.floor_mm,
-            params.floor_mm + params.standoff_height_mm,
+            params.floor_mm + full_standoff_h,
             outer_r=st.outer_dia_mm / 2.0,
             inner_r=pilot_d / 2.0,
         )
@@ -708,27 +710,6 @@ def build_case_meshes(
         params.lid_thickness_mm,
         all_lid_holes,
     )
-
-    # Upper clamp bosses on underside of lid bridging down to PCB top surface
-    upper_boss_h = params.inner_height_mm - params.pcb_thickness_mm
-    if upper_boss_h > 0.5:
-        for st in standoffs:
-            if not st.enabled:
-                continue
-            _label, _major, _pitch, pilot_d = thread_spec_for_hole(st.hole_dia_mm)
-            inner_r = (
-                st.hole_dia_mm / 2.0
-                if params.lid_style is LidStyle.SCREW_TOGETHER
-                else pilot_d / 2.0
-            )
-            lid.add_tube(
-                st.x_mm,
-                -st.y_mm,  # lid prints upside-down (flipped around X when assembled)
-                params.lid_thickness_mm,
-                params.lid_thickness_mm + upper_boss_h,
-                outer_r=st.outer_dia_mm / 2.0,
-                inner_r=inner_r,
-            )
 
     if params.lid_style is LidStyle.SNAP_FIT:
         lip_t = 1.2

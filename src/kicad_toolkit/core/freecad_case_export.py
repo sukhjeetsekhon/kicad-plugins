@@ -233,40 +233,23 @@ def cut_internal_thread(shape, cx, cy, z0, length, pilot_d, major_d, pitch):
     except Exception:
         return shape
 
-# Standoffs (lower post supporting bottom of PCB, threaded internal bore)
+# Base-only standoffs rising from floor to bottom of lid (threaded internal bore)
+full_st_h = max(S["standoff_h"], tray_h - fl)
 for st in S["standoffs"]:
-    post = Part.makeCylinder(st["od"] / 2.0, S["standoff_h"], App.Vector(st["x"], st["y"], fl))
+    post = Part.makeCylinder(st["od"] / 2.0, full_st_h, App.Vector(st["x"], st["y"], fl))
     bore = Part.makeCylinder(
-        st["pilot"] / 2.0, S["standoff_h"] + 1.0, App.Vector(st["x"], st["y"], fl - 0.5)
+        st["pilot"] / 2.0, full_st_h + 1.0, App.Vector(st["x"], st["y"], fl - 0.5)
     )
     boss = post.cut(bore)
     boss = cut_internal_thread(
-        boss, st["x"], st["y"], fl + 0.2, S["standoff_h"] - 0.4,
+        boss, st["x"], st["y"], fl + 0.2, full_st_h - 0.4,
         st["pilot"], st["major"], st["pitch"],
     )
     tray = tray.fuse(boss)
 
-# --- Top lid (resting flat on Z=0 for printing) ---
+# --- Top lid (clean underside, resting flat on Z=0 for printing) ---
 lid = rounded_box(ow, oh, 0.0, lid_t, r_out)
 lid = chamfer_bottom_or_top(lid, 0.0, ch)
-
-# Upper clamp bosses bridging from underside of lid down to PCB top surface
-upper_h = S["inner_h_z"] - S["pcb_t"]
-if upper_h > 0.5:
-    for st in S["standoffs"]:
-        uy = -st["y"]  # flipped around X when assembled
-        up_post = Part.makeCylinder(st["od"] / 2.0, upper_h, App.Vector(st["x"], uy, lid_t))
-        up_bore_d = st["id"] if S["lid_style"] == "screw_together" else st["pilot"]
-        up_bore = Part.makeCylinder(
-            up_bore_d / 2.0, upper_h + 1.0, App.Vector(st["x"], uy, lid_t - 0.5)
-        )
-        up_boss = up_post.cut(up_bore)
-        if S["lid_style"] != "screw_together":
-            up_boss = cut_internal_thread(
-                up_boss, st["x"], uy, lid_t + 0.2, upper_h - 0.4,
-                st["pilot"], st["major"], st["pitch"],
-            )
-        lid = lid.fuse(up_boss)
 
 if S["lid_style"] == "snap_fit":
     lip_h = S["snap_lip_h"]
