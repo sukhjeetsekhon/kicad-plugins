@@ -86,6 +86,15 @@ An extensible, always-on-top floating multi-tool palette for **KiCad 9+ / 10** b
 - Auto-detects the sibling `.kicad_sch` next to the open PCB (with a **Browse...** fallback) using a built-in zero-dependency S-expression parser.
 - Supports **recursive hierarchical sub-sheets**, **Scale multiplier** (default `0.5x`, presets `0.25x`/`0.5x`/`0.75x`/`1.0x`), **All vs Selected** scope, and optional **symbol rotation sync**.
 
+### 12. Sequential Footprint Labels (`Seq Labels` tab)
+- Place sequential silkscreen labels next to a selected group of footprints (e.g., `1 2 3 4 5` next to 5 LEDs in a row or column).
+- **Modes**:
+  - **Numeric sequence**: configurable `Start`, `Step`, `Zero pad`, and optional `Prefix` / `Suffix`.
+  - **Custom list**: comma- or space-separated labels (e.g., `A B C D` or `PWR, TX, RX`).
+- **Ordering**: `Left→Right`, `Right→Left`, `Top→Bottom`, `Bottom→Top`, or `Reference number`.
+- **Placement & Styling**: Side (`Above`, `Below`, `Left`, `Right`, `Center`), offset from bounding-box edge (`mm`), Layer (`Auto`, `Front (F.Silkscreen)`, `Back (B.Silkscreen)` mirrored, `Both sides`), Orientation (`0°`, `90°`, `-90°`, `180°`), text height, and stroke thickness.
+- **Replace existing labels**: Optional checkbox groups generated labels in a dedicated PCB group so re-running cleanly replaces prior labels in a single undoable commit.
+
 ### Saved Presets / Settings
 - Your preferred gaps, units, RefDes sizes, header label defaults, JLCPCB fees, mounting-hole insets, and **On top** toggle persist automatically across sessions in `~/.config/kicad-toolkit/settings.json`.
 

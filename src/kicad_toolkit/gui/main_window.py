@@ -19,6 +19,7 @@ from .jlc_cost_panel import JlcCostPanel
 from .matrix_panel import MatrixPanel
 from .refdes_tidy_panel import RefDesTidyPanel
 from .rotate_panel import RotateInPlacePanel
+from .seq_labels_panel import SeqLabelsPanel
 from .stats_panel import StatsPanel
 
 # KiCad 9/10 reports "F.Silkscreen" / "B.Silkscreen" (include legacy "F.SilkS" / "B.SilkS" too).
@@ -107,6 +108,11 @@ class KiCadToolkitFrame(wx.Frame):
             get_adapter=self._get_active_adapter,
             set_status=self._set_status,
         )
+        self.seq_labels_panel = SeqLabelsPanel(
+            self.notebook,
+            get_adapter=self._get_active_adapter,
+            set_status=self._set_status,
+        )
         self.jlc_cost_panel = JlcCostPanel(
             self.notebook,
             get_adapter=self._get_active_adapter,
@@ -150,6 +156,7 @@ class KiCadToolkitFrame(wx.Frame):
         self.notebook.AddPage(self.align_panel, "Align && Space")
         self.notebook.AddPage(self.rotate_panel, "Rotate In-Place")
         self.notebook.AddPage(self.labels_panel, "Pin Labels")
+        self.notebook.AddPage(self.seq_labels_panel, "Seq Labels")
         self.notebook.AddPage(self.jlc_cost_panel, "JLC Cost")
         self.notebook.AddPage(self.refdes_panel, "RefDes Tidy")
         self.notebook.AddPage(self.circular_panel, "Circular")

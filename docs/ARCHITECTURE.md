@@ -21,9 +21,10 @@ src/kicad_toolkit/
 │   ├── board_stats.py           # Tool 8: Pre-Fab Stats, Mounting Holes & Board Center
 │   ├── quick_finder.py          # Tool 9: Component / Net Quick Finder
 │   ├── snap_to_grid.py          # Tool 10: Snap to Grid
-│   └── place_by_sch.py          # Tool 11: Place By Schematic (stdlib S-expr parser)
+│   ├── place_by_sch.py          # Tool 11: Place By Schematic (stdlib S-expr parser)
+│   └── seq_labels.py            # Tool 12: Sequential Footprint Silkscreen Labels
 └── gui/
-    ├── main_window.py           # Floating 11-tab palette, Clean View toggle, SW_HIDE fix
+    ├── main_window.py           # Floating 12-tab palette, Clean View toggle, SW_HIDE fix
     ├── icons.py                 # Programmatic 16x16 white-badge button icons
     ├── align_panel.py           # UI for Tool 1 (scrollable)
     ├── rotate_panel.py          # UI for Tool 2 (scrollable)
@@ -36,7 +37,8 @@ src/kicad_toolkit/
     ├── stats_panel.py           # UI for Tool 8 (scrollable)
     ├── finder_panel.py          # UI for Tool 9
     ├── grid_panel.py            # UI for Tool 10 (scrollable)
-    └── by_sch_panel.py          # UI for Tool 11 (scrollable)
+    ├── by_sch_panel.py          # UI for Tool 11 (scrollable)
+    └── seq_labels_panel.py      # UI for Tool 12 (scrollable)
 ```
 
 ## Design Principles

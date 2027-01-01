@@ -67,6 +67,14 @@ from .rotate_in_place import (
     compute_rotate_in_place,
     normalize_angle_deg,
 )
+from .seq_labels import (
+    SeqOrder,
+    SeqSide,
+    compute_seq_labels,
+    generate_sequence_texts,
+    parse_custom_list,
+    seq_label_group_name,
+)
 from .snap_to_grid import compute_snap_to_grid
 
 __all__ = [
@@ -91,6 +99,8 @@ __all__ = [
     "RadialRotateMode",
     "ReferenceMode",
     "SchematicSymbolPos",
+    "SeqOrder",
+    "SeqSide",
     "StartCorner",
     "SwapCandidate",
     "analyze_board_stats",
@@ -111,19 +121,23 @@ __all__ = [
     "compute_place_by_schematic",
     "compute_reverse_order",
     "compute_rotate_in_place",
+    "compute_seq_labels",
     "compute_snap_to_grid",
     "compute_swap_positions",
     "default_labels_for_header",
     "estimate_pcba_fees",
     "export_estimate_csv",
     "filter_footprints",
+    "generate_sequence_texts",
     "generate_slot_order",
     "group_bom_footprints",
     "is_unconnected_net",
     "label_group_name",
     "normalize_angle_deg",
+    "parse_custom_list",
     "parse_schematic_symbols",
     "rank_swap_candidates",
     "resolve_layers",
+    "seq_label_group_name",
     "strip_net_prefix",
 ]
