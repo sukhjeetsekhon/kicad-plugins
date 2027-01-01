@@ -104,6 +104,12 @@ An extensible, always-on-top floating multi-tool palette for **KiCad 9+ / 10** b
 - Saves downloaded and generated files to `~/.cache/kicad-toolkit/3dmodels/` using absolute paths (zero extra dependencies, runs on a background thread with live progress bar).
 - **One-click attach** applies all resolved models to matching footprints in a **single undoable commit**, with per-row checkboxes, **Select on PCB**, and **Open Models Dir**.
 
+### 14. Parametric PCB Case Generator (`Case` tab)
+- Auto-detects PCB `Edge.Cuts` size, **mounting-hole standoffs** (M2/M2.5/M3/M4), **header rows**, **edge ports (USB/RJ45/barrel/JST)**, **screw terminals**, and **silkscreen text windows** (opt-in) with a **live 2D top-view cutout preview** and per-feature checkboxes.
+- **Two-piece 3D-printable enclosure**: bottom tray + top lid with **Snap-fit lip** or **Screw-together** bosses, editable wall/floor/lid/clearance/standoff/inner-height dimensions.
+- **Ventilation**: `Slots`, `Round grid`, `Hex / Honeycomb`, or `None`, plus optional **side ventilation slots**.
+- **Pure-Python zero-dependency exporters**: checkboxes for `.3mf` (default, millimeter units + part colors), `.stl` (binary bottom + lid), `.obj`, parametric OpenSCAD `.scad`, and optional `.step` (auto-enabled when `freecadcmd` or `build123d` is installed locally).
+
 ### Saved Presets / Settings
 - Your preferred gaps, units, RefDes sizes, header label defaults, JLCPCB fees, mounting-hole insets, and **On top** toggle persist automatically across sessions in `~/.config/kicad-toolkit/settings.json`.
 

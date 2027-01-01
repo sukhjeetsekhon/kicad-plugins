@@ -11,6 +11,7 @@ from ..core.adapters import EditorAdapter, PcbIpcAdapter, SchematicAdapterStub
 from ..core.settings import ToolkitSettings, load_settings, save_settings
 from .align_panel import AlignDistributePanel
 from .by_sch_panel import BySchPanel
+from .case_panel import CasePanel
 from .circular_panel import CircularPanel
 from .finder_panel import FinderPanel
 from .grid_panel import GridPanel
@@ -159,6 +160,11 @@ class KiCadToolkitFrame(wx.Frame):
             get_adapter=self._get_active_adapter,
             set_status=self._set_status,
         )
+        self.case_panel = CasePanel(
+            self.notebook,
+            get_adapter=self._get_active_adapter,
+            set_status=self._set_status,
+        )
         self.notebook.AddPage(self.align_panel, "Align && Space")
         self.notebook.AddPage(self.rotate_panel, "Rotate In-Place")
         self.notebook.AddPage(self.labels_panel, "Pin Labels")
@@ -172,6 +178,7 @@ class KiCadToolkitFrame(wx.Frame):
         self.notebook.AddPage(self.grid_panel, "Grid")
         self.notebook.AddPage(self.by_sch_panel, "By Sch")
         self.notebook.AddPage(self.models_3d_panel, "3D Models")
+        self.notebook.AddPage(self.case_panel, "Case")
 
         root.Add(self.notebook, 1, wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM, 6)
         panel.SetSizer(root)

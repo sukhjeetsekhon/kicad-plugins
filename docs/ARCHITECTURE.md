@@ -11,6 +11,7 @@ src/kicad_toolkit/
 │   ├── settings.py              # Persistent JSON settings (~/.config/kicad-toolkit/settings.json)
 │   ├── jlc_client.py            # Stdlib JLCPCB component lookup/search client + JSON cache
 │   ├── easyeda_3d_client.py     # Stdlib EasyEDA 3D STEP/OBJ fetcher + OBJ->VRML converter
+│   ├── mesh_export.py           # Pure-Python STL, 3MF, OBJ exporters + STEP backend detection
 │   └── adapters.py              # EditorAdapter protocol, PcbIpcAdapter, SchematicAdapterStub
 ├── tools/
 │   ├── align_distribute.py      # Tool 1: Align, Space, Pair, Swap, Reverse, Mirror
@@ -24,9 +25,10 @@ src/kicad_toolkit/
 │   ├── snap_to_grid.py          # Tool 10: Snap to Grid
 │   ├── place_by_sch.py          # Tool 11: Place By Schematic (stdlib S-expr parser)
 │   ├── seq_labels.py            # Tool 12: Sequential Footprint Silkscreen Labels
-│   └── models_3d.py             # Tool 13: 3D Model Auto-Importer & VRML Placeholders
+│   ├── models_3d.py             # Tool 13: 3D Model Auto-Importer & VRML Placeholders
+│   └── case_generator.py        # Tool 14: Parametric PCB Case Generator & OpenSCAD Export
 └── gui/
-    ├── main_window.py           # Floating 13-tab palette, Clean View toggle, SW_HIDE fix
+    ├── main_window.py           # Floating 14-tab palette, Clean View toggle, SW_HIDE fix
     ├── icons.py                 # Programmatic 16x16 white-badge button icons
     ├── align_panel.py           # UI for Tool 1 (scrollable)
     ├── rotate_panel.py          # UI for Tool 2 (scrollable)
@@ -41,7 +43,8 @@ src/kicad_toolkit/
     ├── grid_panel.py            # UI for Tool 10 (scrollable)
     ├── by_sch_panel.py          # UI for Tool 11 (scrollable)
     ├── seq_labels_panel.py      # UI for Tool 12 (scrollable)
-    └── models_3d_panel.py       # UI for Tool 13 (scrollable + background downloader)
+    ├── models_3d_panel.py       # UI for Tool 13 (scrollable + background downloader)
+    └── case_panel.py            # UI for Tool 14 (scrollable + 2D cutout preview)
 ```
 
 ## Design Principles

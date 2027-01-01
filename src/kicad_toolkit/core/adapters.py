@@ -118,6 +118,12 @@ class EditorAdapter(Protocol):
         """Attach 3D model files to the given footprints in a single undoable commit."""
         ...
 
+    def get_board_edge_and_silkscreen(
+        self,
+    ) -> tuple[BoundingBox | None, list[tuple[str, BoundingBox]]]:
+        """Return `(edge_bbox, [(text, bbox), ...])` for PCB case generation."""
+        ...
+
 
 class SchematicAdapterStub:
     """Placeholder adapter for future KiCad Schematic Editor support."""
@@ -212,6 +218,11 @@ class SchematicAdapterStub:
         raise AdapterError(
             "3D model management is only available in the PCB Editor."
         )
+
+    def get_board_edge_and_silkscreen(
+        self,
+    ) -> tuple[BoundingBox | None, list[tuple[str, BoundingBox]]]:
+        raise AdapterError("Case generation is only available in the PCB Editor.")
 
 
 class PcbIpcAdapter:
@@ -991,3 +1002,49 @@ class PcbIpcAdapter:
             board.drop_commit(commit)
             raise AdapterError(f"Failed to attach 3D models: {exc}") from exc
         return len(to_update)
+
+    def get_board_edge_and_silkscreen(
+        self,
+    ) -> tuple[BoundingBox | None, list[tuple[str, BoundingBox]]]:
+        board = self._get_board()
+        edge_bbox: BoundingBox | None = None
+        try:
+            edge_layer = board.get_layer_by_name("Edge.Cuts")
+            shapes = [s for s in board.get_shapes() if getattr(s, "layer", None) == edge_layer]
+            if shapes:
+                bbs = board.get_item_bounding_box(shapes, include_text=False)
+                if bbs:
+                    edge_bbox = BoundingBox(
+                        min(int(b.pos.x) for b in bbs),
+                        min(int(b.pos.y) for b in bbs),
+                        max(int(b.pos.x) + int(b.size.x) for b in bbs),
+                        max(int(b.pos.y) + int(b.size.y) for b in bbs),
+                    )
+        except Exception:
+            edge_bbox = None
+
+        silk_items: list[tuple[str, BoundingBox]] = []
+        try:
+            silk_layers = set()
+            for name in ("F.Silkscreen", "F.SilkS"):
+                try:
+                    silk_layers.add(board.get_layer_by_name(name))
+                except Exception:
+                    continue
+            if silk_layers and hasattr(board, "get_text"):
+                texts = [t for t in board.get_text() if getattr(t, "layer", None) in silk_layers]
+                if texts:
+                    bbs = board.get_item_bounding_box(texts, include_text=True)
+                    for txt, bb in zip(texts, bbs, strict=False):
+                        val = str(getattr(txt, "value", "") or "").strip()
+                        if val:
+                            box = BoundingBox(
+                                int(bb.pos.x),
+                                int(bb.pos.y),
+                                int(bb.pos.x) + int(bb.size.x),
+                                int(bb.pos.y) + int(bb.size.y),
+                            )
+                            silk_items.append((val, box))
+        except Exception:
+            pass
+        return edge_bbox, silk_items
