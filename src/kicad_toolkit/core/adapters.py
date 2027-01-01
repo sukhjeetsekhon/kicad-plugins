@@ -973,14 +973,12 @@ class PcbIpcAdapter:
             model.offset = Vector3D.from_xyz(0.0, 0.0, 0.0)
             model.visible = True
             model.opacity = 1.0
-            try:
-                proto_models = defn.proto.models
-                if replace_existing:
-                    del proto_models[:]
-                proto_models.append(model.proto)
-                to_update.append(fp)
-            except Exception:
-                continue
+            if replace_existing:
+                defn._unwrapped_items = [
+                    item for item in defn._unwrapped_items if not isinstance(item, Footprint3DModel)
+                ]
+            defn.add_item(model)
+            to_update.append(fp)
 
         if not to_update:
             return 0

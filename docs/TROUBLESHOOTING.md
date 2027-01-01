@@ -87,6 +87,10 @@ This file documents known bugs, environment quirks, and gotchas encountered whil
 - **Symptom**: Adding a 4th tab (`JlcCostPanel`) pushed `wxStaticBoxSizer` stderr notices over Windows' 4,096-byte anonymous pipe buffer. Because KiCad spawns `pythonw.exe` with an unread `stderr` pipe, `write(stderr)` blocked the UI thread forever (`SendMessageTimeoutW == 0`, `vis=False`) before `frame.Show()` was reached.
 - **Fix**: Call `wx.Log.EnableLogging(False)` and hold `_log_null = wx.LogNull()` in `run_gui()` so `stderr bytes=0` (proven with `subprocess.Popen(..., startupinfo=SW_HIDE, stdout=PIPE, stderr=PIPE)` → `vis=True responding=True stdout=0 stderr=0`).
 
+## 21. `kipy` 0.9.x: `Footprint3DModel` lives in `defn.items` / `defn.add_item()`, not `defn.proto.models`
+- **Symptom**: `attach_3d_models()` downloaded/generated the 3D model files into `~/.cache/kicad-toolkit/3dmodels/` cleanly, but attached **0** models to the board footprints because `defn.proto.models` does not exist in `kipy 0.9.x`.
+- **Fix**: Filter `Footprint3DModel` entries out of `defn._unwrapped_items` when replacing, call `defn.add_item(model)`, and let `FootprintInstance.proto` pack `_definition` on `board.update_items(...)`. Never silently swallow exceptions in that loop.
+
 
 
 
