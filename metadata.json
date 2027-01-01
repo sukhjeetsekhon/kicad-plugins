@@ -31,7 +31,7 @@
   ],
   "versions": [
     {
-      "version": "0.23.0",
+      "version": "0.24.0",
       "status": "stable",
       "kicad_version": "9.0",
       "runtime": "ipc"

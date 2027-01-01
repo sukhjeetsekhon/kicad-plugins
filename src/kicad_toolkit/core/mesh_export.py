@@ -123,9 +123,34 @@ def export_3mf(path: Path, parts: Sequence[MeshPart]) -> Path:
     return path
 
 
+def find_freecad_cmd() -> Path | None:
+    """Locate `freecadcmd` / `FreeCADCmd.exe` on PATH or standard install locations."""
+    for name in ("freecadcmd", "FreeCADCmd", "freecadcmd.exe", "FreeCADCmd.exe"):
+        found = shutil.which(name)
+        if found:
+            return Path(found)
+    candidates: list[Path] = []
+    local_app = Path.home() / "AppData" / "Local" / "Programs"
+    if local_app.is_dir():
+        candidates.extend(sorted(local_app.glob("FreeCAD*/bin/freecadcmd.exe"), reverse=True))
+    prog_files = Path(r"C:\Program Files")
+    if prog_files.is_dir():
+        candidates.extend(sorted(prog_files.glob("FreeCAD*/bin/freecadcmd.exe"), reverse=True))
+        candidates.extend(sorted(prog_files.glob("FreeCAD*/bin/FreeCADCmd.exe"), reverse=True))
+    for p in (
+        Path("/usr/bin/freecadcmd"),
+        Path("/Applications/FreeCAD.app/Contents/Resources/bin/freecadcmd"),
+    ):
+        candidates.append(p)
+    for p in candidates:
+        if p.is_file():
+            return p
+    return None
+
+
 def detect_step_backend() -> str | None:
     """Return an installed local `.step` backend name (`'freecad'` or `'build123d'`), if any."""
-    if shutil.which("freecadcmd") or shutil.which("FreeCADCmd"):
+    if find_freecad_cmd() is not None:
         return "freecad"
     try:
         import build123d  # noqa: F401

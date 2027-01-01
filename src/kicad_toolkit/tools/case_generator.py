@@ -62,8 +62,11 @@ class CaseParams:
     lid_style: LidStyle = LidStyle.SNAP_FIT
     vent_pattern: VentPattern = VentPattern.SLOTS
     side_vents: bool = False
-    snap_lip_height_mm: float = 1.8
+    snap_lip_height_mm: float = 2.6
     snap_lip_clearance_mm: float = 0.2
+    snap_bead_depth_mm: float = 0.45
+    corner_radius_mm: float = 3.0
+    chamfer_mm: float = 0.8
 
 
 @dataclass(frozen=True)
@@ -526,6 +529,20 @@ def build_case_meshes(
                     for cx in (-span * 0.25, 0.0, span * 0.25):
                         side_holes[side].append((cx - 4.0, vz0, cx + 4.0, vz1))
 
+    # Internal snap-fit catch grooves + front thumb pry-notch
+    if params.lid_style is LidStyle.SNAP_FIT:
+        gz0 = tray_top_z - params.snap_lip_height_mm * 0.55 - 0.45
+        gz1 = gz0 + 0.9
+        tab_x = max(5.0, min(14.0, inner_w * 0.28))
+        tab_y = max(5.0, min(14.0, inner_h * 0.28))
+        if gz0 > params.floor_mm + 1.0:
+            side_holes["front"].append((-tab_x / 2.0, gz0, tab_x / 2.0, gz1))
+            side_holes["back"].append((-tab_x / 2.0, gz0, tab_x / 2.0, gz1))
+            side_holes["left"].append((-tab_y / 2.0, gz0, tab_y / 2.0, gz1))
+            side_holes["right"].append((-tab_y / 2.0, gz0, tab_y / 2.0, gz1))
+        # Subtle front thumb pry-notch right at the top rim
+        side_holes["front"].append((-5.0, tray_top_z - 1.2, 5.0, tray_top_z + 0.1))
+
     for side in ("front", "back", "left", "right"):
         _add_wall_with_holes(
             bot, side, inner_w, inner_h, params.wall_mm, params.floor_mm, tray_top_z,
@@ -590,6 +607,16 @@ def build_case_meshes(
             lid.add_box(-lw / 2.0, lh / 2.0 - lip_t, lz0, lw / 2.0, lh / 2.0, lz1)
             lid.add_box(-lw / 2.0, -lh / 2.0 + lip_t, lz0, -lw / 2.0 + lip_t, lh / 2.0 - lip_t, lz1)
             lid.add_box(lw / 2.0 - lip_t, -lh / 2.0 + lip_t, lz0, lw / 2.0, lh / 2.0 - lip_t, lz1)
+            # Raised snap-fit beads on 4 inner skirt sides matching tray grooves
+            bead = params.snap_bead_depth_mm
+            bz0 = lz0 + params.snap_lip_height_mm * 0.45 - 0.35
+            bz1 = bz0 + 0.7
+            tab_x = max(5.0, min(14.0, inner_w * 0.28))
+            tab_y = max(5.0, min(14.0, inner_h * 0.28))
+            lid.add_box(-tab_x / 2.0, -lh / 2.0 - bead, bz0, tab_x / 2.0, -lh / 2.0, bz1)
+            lid.add_box(-tab_x / 2.0, lh / 2.0, bz0, tab_x / 2.0, lh / 2.0 + bead, bz1)
+            lid.add_box(-lw / 2.0 - bead, -tab_y / 2.0, bz0, -lw / 2.0, tab_y / 2.0, bz1)
+            lid.add_box(lw / 2.0, -tab_y / 2.0, bz0, lw / 2.0 + bead, tab_y / 2.0, bz1)
 
     bottom_part: MeshPart = ("case_bottom", bot.verts, bot.tris, (52, 73, 94))
     lid_part: MeshPart = ("case_lid", lid.verts, lid.tris, (148, 163, 184))

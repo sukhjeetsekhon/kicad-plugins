@@ -124,3 +124,17 @@ def test_build_case_meshes_and_exporters(tmp_path: Path) -> None:
     scad = generate_openscad_script(params, standoffs, cutouts)
     assert "module bottom_tray()" in scad
     assert "module top_lid()" in scad
+
+
+def test_freecad_script_includes_fillets_chamfers_and_snap_fit(tmp_path: Path) -> None:
+    from kicad_toolkit.core.freecad_case_export import build_freecad_script
+
+    edge = BoundingBox(0, 0, 50_000_000, 40_000_000)
+    fps = [_fp("1", "MH1", "MountingHole:MountingHole_3.2mm_M3", 4.0, 4.0, 6.0, 6.0)]
+    bw, bh, standoffs, cutouts = auto_detect_case_features(fps, edge)
+    params = CaseParams(board_w_mm=bw, board_h_mm=bh, lid_style=LidStyle.SNAP_FIT)
+    script = build_freecad_script(params, standoffs, cutouts, tmp_path)
+    assert "makeFillet" in script
+    assert "makeChamfer" in script
+    assert "snap_fit" in script
+    assert "pcb_case_assembly.step" in script

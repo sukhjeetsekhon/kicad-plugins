@@ -9,6 +9,7 @@ import wx
 import wx.lib.scrolledpanel as scrolledpanel
 
 from ..core.adapters import EditorAdapter
+from ..core.freecad_case_export import export_case_via_freecad
 from ..core.mesh_export import detect_step_backend, export_3mf, export_binary_stl, export_obj
 from ..tools.case_generator import (
     CaseCutout,
@@ -221,6 +222,18 @@ class CasePanel(scrolledpanel.ScrolledPanel):
         self.side_vents_cb = wx.CheckBox(self, label="Add side ventilation slots")
         self.side_vents_cb.Bind(wx.EVT_CHECKBOX, lambda _e: self._refresh_preview())
         opt_box.Add(self.side_vents_cb, 0, wx.LEFT | wx.RIGHT | wx.BOTTOM, 6)
+        fc_avail = self._step_backend == "freecad"
+        self.use_freecad_cb = wx.CheckBox(
+            self,
+            label=(
+                "Use FreeCAD B-Rep (rounded corners, chamfers, snap-fit grooves)"
+                if fc_avail
+                else "Use FreeCAD B-Rep (not installed)"
+            ),
+        )
+        self.use_freecad_cb.SetValue(fc_avail)
+        self.use_freecad_cb.Enable(fc_avail)
+        opt_box.Add(self.use_freecad_cb, 0, wx.LEFT | wx.RIGHT | wx.BOTTOM, 6)
         root.Add(opt_box, 0, wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM, 6)
 
         feat_box = wx.StaticBoxSizer(wx.VERTICAL, self, label="Detected Features (toggle on/off)")
@@ -241,6 +254,7 @@ class CasePanel(scrolledpanel.ScrolledPanel):
         step_label = f".step ({self._step_backend})" if self._step_backend else ".step (N/A)"
         self.fmt_step = wx.CheckBox(self, label=step_label)
         self.fmt_step.Enable(self._step_backend is not None)
+        self.fmt_step.SetValue(self._step_backend == "freecad")
         for cb in (self.fmt_3mf, self.fmt_stl, self.fmt_obj, self.fmt_scad, self.fmt_step):
             fmt_row.Add(cb, 0, wx.RIGHT, 8)
         fmt_box.Add(fmt_row, 0, wx.ALL, 6)
@@ -350,13 +364,38 @@ class CasePanel(scrolledpanel.ScrolledPanel):
             out_dir = Path(dlg.GetPath())
 
         params = self._read_params()
-        bottom_part, lid_part = build_case_meshes(params, self._standoffs, self._cutouts)
         written: list[str] = []
+        used_freecad_stl = False
+
+        if self.use_freecad_cb.GetValue() and (
+            self.fmt_step.GetValue() or self.fmt_stl.GetValue()
+        ):
+            self._set_status("Generating filleted B-Rep case via FreeCAD...")
+            try:
+                fc_files = export_case_via_freecad(
+                    params,
+                    self._standoffs,
+                    self._cutouts,
+                    out_dir,
+                    export_step=self.fmt_step.GetValue(),
+                    export_stl=self.fmt_stl.GetValue(),
+                )
+                written.extend(fc_files)
+                used_freecad_stl = self.fmt_stl.GetValue()
+            except Exception as exc:
+                wx.MessageBox(
+                    f"FreeCAD export failed; falling back to built-in mesh.\n\n{exc}",
+                    "KiCad Toolkit",
+                    style=wx.ICON_WARNING,
+                    parent=self,
+                )
+
+        bottom_part, lid_part = build_case_meshes(params, self._standoffs, self._cutouts)
 
         if self.fmt_3mf.GetValue():
             p = export_3mf(out_dir / "pcb_case_assembly.3mf", [bottom_part, lid_part])
             written.append(p.name)
-        if self.fmt_stl.GetValue():
+        if self.fmt_stl.GetValue() and not used_freecad_stl:
             p1 = export_binary_stl(out_dir / "pcb_case_bottom.stl", bottom_part[1], bottom_part[2])
             p2 = export_binary_stl(out_dir / "pcb_case_lid.stl", lid_part[1], lid_part[2])
             written.extend((p1.name, p2.name))

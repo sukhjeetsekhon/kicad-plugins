@@ -78,6 +78,7 @@ from .models_3d import (
     group_footprints_for_3d,
     guess_package_profile,
     inspect_model_status,
+    is_non_component_footprint,
     resolve_kicad_model_path,
 )
 from .place_by_sch import (
@@ -176,6 +177,7 @@ __all__ = [
     "group_footprints_for_3d",
     "guess_package_profile",
     "inspect_model_status",
+    "is_non_component_footprint",
     "is_unconnected_net",
     "label_group_name",
     "normalize_angle_deg",

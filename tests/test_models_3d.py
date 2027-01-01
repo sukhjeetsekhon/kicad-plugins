@@ -17,6 +17,7 @@ from kicad_toolkit.tools.models_3d import (
     group_footprints_for_3d,
     guess_package_profile,
     inspect_model_status,
+    is_non_component_footprint,
 )
 
 
@@ -131,3 +132,23 @@ def test_easyeda_uuid_and_obj_to_vrml() -> None:
     assert vrml is not None
     assert "IndexedFaceSet" in vrml
     assert "diffuseColor 0.200 0.200 0.200" in vrml
+
+
+def test_non_component_footprints_are_skipped_by_default() -> None:
+    assert is_non_component_footprint("MountingHole:MountingHole_3.2mm_M3", "MH1") is not None
+    assert is_non_component_footprint("Fiducial:Fiducial_1mm", "FID1") is not None
+    assert is_non_component_footprint("TestPoint:TestPoint_Pad", "TP1") is not None
+    assert is_non_component_footprint("NetTie:NetTie-2", "NT1") is not None
+    assert is_non_component_footprint("Resistor_SMD:R_0603_1608Metric", "R1") is None
+
+    fps = [
+        _fp("1", "MH1", fp_name="MountingHole:MountingHole_3.2mm_M3"),
+        _fp("2", "TP1", fp_name="TestPoint:TestPoint_Pad"),
+        _fp("3", "R1", lcsc="C25804"),
+    ]
+    groups = group_footprints_for_3d(fps)
+    by_label = {g.label: g for g in groups}
+    assert by_label["MountingHole:MountingHole_3.2mm_M3"].status is ModelStatus.SKIPPED
+    assert by_label["MountingHole:MountingHole_3.2mm_M3"].needs_fix is False
+    assert by_label["TestPoint:TestPoint_Pad"].status is ModelStatus.SKIPPED
+    assert by_label["C25804"].status is ModelStatus.MISSING

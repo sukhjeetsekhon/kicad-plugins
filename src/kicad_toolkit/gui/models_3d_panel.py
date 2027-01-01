@@ -122,6 +122,7 @@ class Models3DPanel(scrolledpanel.ScrolledPanel):
         missing = 0
         broken = 0
         present = 0
+        skipped = 0
         for row, grp in enumerate(self._groups):
             qty = len(grp.references)
             preview = ",".join(grp.references[:3])
@@ -148,13 +149,16 @@ class Models3DPanel(scrolledpanel.ScrolledPanel):
             elif grp.status is ModelStatus.BROKEN:
                 broken += qty
                 self.list_ctrl.SetItemTextColour(idx, wx.Colour(180, 35, 35))
+            elif grp.status is ModelStatus.SKIPPED:
+                skipped += qty
+                self.list_ctrl.SetItemTextColour(idx, wx.Colour(120, 120, 130))
             else:
                 present += qty
                 self.list_ctrl.SetItemTextColour(idx, wx.Colour(30, 120, 45))
 
         self.summary_label.SetLabel(
             f"Groups: {len(self._groups)} | Missing: {missing} | "
-            f"Broken: {broken} | Present: {present}"
+            f"Broken: {broken} | Skipped: {skipped} | Present: {present}"
         )
 
     def _on_scan(self, _event: wx.Event) -> None:

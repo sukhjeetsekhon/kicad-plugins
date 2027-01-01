@@ -21,6 +21,7 @@ class ModelStatus(str, Enum):
     PRESENT = "Present"
     MISSING = "Missing"
     BROKEN = "Broken path"
+    SKIPPED = "Skipped (non-part)"
 
 
 class ModelSource(str, Enum):
@@ -53,7 +54,32 @@ class Model3DGroup:
 
     @property
     def needs_fix(self) -> bool:
-        return self.status is not ModelStatus.PRESENT
+        return self.status in (ModelStatus.MISSING, ModelStatus.BROKEN)
+
+
+_NON_PART_RE = re.compile(
+    r"(mounting[_\s-]?hole|fiducial|test[_\s-]?point|net[_\s-]?tie|"
+    r"\blogo\b|\bgraphic\b|oshw|ce_logo|rohs)",
+    re.IGNORECASE,
+)
+_NON_PART_REF_RE = re.compile(r"^(mh|fid|tp|nt)\d*$", re.IGNORECASE)
+
+
+def is_non_component_footprint(
+    footprint_name: str,
+    reference: str = "",
+    value: str = "",
+    description: str = "",
+) -> str | None:
+    """Return a short reason if a footprint is mechanical/non-part and shouldn't get a 3D model."""
+    ref = reference.strip()
+    if ref and _NON_PART_REF_RE.match(ref):
+        return f"Non-part ref ({ref})"
+    hay = f"{footprint_name} {value} {description}"
+    match = _NON_PART_RE.search(hay)
+    if match:
+        return match.group(1)
+    return None
 
 
 def resolve_kicad_model_path(raw_path: str, env: dict[str, str] | None = None) -> Path | None:
@@ -140,6 +166,10 @@ def group_footprints_for_3d(
             treat_broken_as_missing=treat_broken_as_missing,
             env=env,
         )
+        if status is not ModelStatus.PRESENT and is_non_component_footprint(
+            fp.footprint_name, fp.reference, fp.value, fp.description
+        ):
+            status = ModelStatus.SKIPPED
         w_mm = round(fp.bbox.width / 1_000_000, 1)
         h_mm = round(fp.bbox.height / 1_000_000, 1)
         key = fp.lcsc.upper() if fp.lcsc else f"{fp.footprint_name}|{w_mm}x{h_mm}"
@@ -171,7 +201,12 @@ def group_footprints_for_3d(
             )
         )
 
-    order = {ModelStatus.MISSING: 0, ModelStatus.BROKEN: 1, ModelStatus.PRESENT: 2}
+    order = {
+        ModelStatus.MISSING: 0,
+        ModelStatus.BROKEN: 1,
+        ModelStatus.SKIPPED: 2,
+        ModelStatus.PRESENT: 3,
+    }
     groups.sort(key=lambda g: (order[g.status], g.label.lower()))
     return groups
 
