@@ -521,12 +521,17 @@ def compute_pair_distribute(
     if grid_nm and grid_nm > 0:
         prev_pair_end: int | None = None
         for idx, ((a, b), (orig_start, orig_end)) in enumerate(zip(pairs, spans, strict=True)):
+            anchor_item = b if pair_anchor is PairAnchor.GROUP_B else a
+            anchor_orig = (
+                anchor_item.position.x if axis is Axis.HORIZONTAL else anchor_item.position.y
+            )
             if idx == 0:
-                delta = _snap_nearest((base + rel_starts[0]) - orig_start, grid_nm)
+                raw_delta = (base + rel_starts[0]) - orig_start
+                delta = _snap_nearest(anchor_orig + raw_delta, grid_nm) - anchor_orig
             else:
                 assert prev_pair_end is not None
                 min_delta = (prev_pair_end + spacing_nm) - orig_start
-                delta = _ceil_grid(min_delta, grid_nm)
+                delta = _ceil_grid(anchor_orig + min_delta, grid_nm) - anchor_orig
             prev_pair_end = orig_end + delta
             shift = Vec2(delta, 0) if axis is Axis.HORIZONTAL else Vec2(0, delta)
             transforms.append(ItemTransform(a.item_id, a.position + shift, a.orientation_deg))
