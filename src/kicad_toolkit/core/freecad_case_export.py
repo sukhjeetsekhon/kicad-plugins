@@ -17,7 +17,13 @@ import tempfile
 from collections.abc import Sequence
 from pathlib import Path
 
-from ..tools.case_generator import CaseCutout, CaseParams, Standoff, generate_vent_holes
+from ..tools.case_generator import (
+    CaseCutout,
+    CaseParams,
+    Standoff,
+    generate_vent_holes,
+    thread_spec_for_hole,
+)
 from .mesh_export import find_freecad_cmd
 
 
@@ -47,7 +53,17 @@ def build_freecad_script(
         for c in cutouts
         if c.enabled and c.side == "top"
     ]
-    vent_holes = generate_vent_holes(params.vent_pattern, inner_w, inner_h, top_holes)
+    vent_holes = generate_vent_holes(
+        params.vent_pattern,
+        inner_w,
+        inner_h,
+        top_holes,
+        standoffs=standoffs,
+        zone_x=params.vent_x_mm,
+        zone_y=params.vent_y_mm,
+        zone_w=params.vent_w_mm,
+        zone_h=params.vent_h_mm,
+    )
 
     spec = {
         "inner_w": inner_w,
@@ -57,7 +73,9 @@ def build_freecad_script(
         "wall": params.wall_mm,
         "floor": params.floor_mm,
         "lid_t": params.lid_thickness_mm,
+        "pcb_t": params.pcb_thickness_mm,
         "standoff_h": params.standoff_height_mm,
+        "inner_h_z": params.inner_height_mm,
         "pcb_top_z": pcb_top_z,
         "tray_top_z": tray_top_z,
         "corner_r": min(params.corner_radius_mm, outer_w * 0.2, outer_h * 0.2),
@@ -73,6 +91,9 @@ def build_freecad_script(
                 "y": s.y_mm,
                 "od": s.outer_dia_mm,
                 "id": s.hole_dia_mm,
+                "major": thread_spec_for_hole(s.hole_dia_mm)[1],
+                "pitch": thread_spec_for_hole(s.hole_dia_mm)[2],
+                "pilot": thread_spec_for_hole(s.hole_dia_mm)[3],
             }
             for s in standoffs
             if s.enabled
@@ -194,17 +215,58 @@ if S["lid_style"] == "snap_fit":
         Part.makeBox(10.0, wall * 0.6, 1.2, App.Vector(-5.0, -oh / 2.0 - 0.1, tray_h - 1.2))
     )
 
-# Standoffs
+def cut_internal_thread(shape, cx, cy, z0, length, pilot_d, major_d, pitch):
+    """Carve a real helical ISO metric internal thread; fall back safely to pilot bore."""
+    if length <= pitch * 1.5 or major_d <= pilot_d:
+        return shape
+    try:
+        r_min = pilot_d / 2.0
+        r_max = major_d / 2.0
+        h = pitch * 0.85
+        helix = Part.makeHelix(pitch, length, r_min, App.Vector(cx, cy, z0))
+        p1 = App.Vector(cx + r_min - 0.08, cy, z0)
+        p2 = App.Vector(cx + r_max, cy, z0 + h * 0.5)
+        p3 = App.Vector(cx + r_min - 0.08, cy, z0 + h)
+        wire = Part.makePolygon([p1, p2, p3, p1])
+        pipe = Part.Wire(helix).makePipeShell([wire], True, False)
+        return shape.cut(pipe)
+    except Exception:
+        return shape
+
+# Standoffs (lower post supporting bottom of PCB, threaded internal bore)
 for st in S["standoffs"]:
     post = Part.makeCylinder(st["od"] / 2.0, S["standoff_h"], App.Vector(st["x"], st["y"], fl))
     bore = Part.makeCylinder(
-        st["id"] / 2.0, S["standoff_h"] + 1.0, App.Vector(st["x"], st["y"], fl - 0.5)
+        st["pilot"] / 2.0, S["standoff_h"] + 1.0, App.Vector(st["x"], st["y"], fl - 0.5)
     )
-    tray = tray.fuse(post.cut(bore))
+    boss = post.cut(bore)
+    boss = cut_internal_thread(
+        boss, st["x"], st["y"], fl + 0.2, S["standoff_h"] - 0.4,
+        st["pilot"], st["major"], st["pitch"],
+    )
+    tray = tray.fuse(boss)
 
 # --- Top lid (resting flat on Z=0 for printing) ---
 lid = rounded_box(ow, oh, 0.0, lid_t, r_out)
 lid = chamfer_bottom_or_top(lid, 0.0, ch)
+
+# Upper clamp bosses bridging from underside of lid down to PCB top surface
+upper_h = S["inner_h_z"] - S["pcb_t"]
+if upper_h > 0.5:
+    for st in S["standoffs"]:
+        uy = -st["y"]  # flipped around X when assembled
+        up_post = Part.makeCylinder(st["od"] / 2.0, upper_h, App.Vector(st["x"], uy, lid_t))
+        up_bore_d = st["id"] if S["lid_style"] == "screw_together" else st["pilot"]
+        up_bore = Part.makeCylinder(
+            up_bore_d / 2.0, upper_h + 1.0, App.Vector(st["x"], uy, lid_t - 0.5)
+        )
+        up_boss = up_post.cut(up_bore)
+        if S["lid_style"] != "screw_together":
+            up_boss = cut_internal_thread(
+                up_boss, st["x"], uy, lid_t + 0.2, upper_h - 0.4,
+                st["pilot"], st["major"], st["pitch"],
+            )
+        lid = lid.fuse(up_boss)
 
 if S["lid_style"] == "snap_fit":
     lip_h = S["snap_lip_h"]

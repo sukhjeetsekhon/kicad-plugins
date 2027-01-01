@@ -43,7 +43,19 @@ class CutoutKind(str, Enum):
     PORT = "Port"
     TERMINAL = "Terminal"
     SILKSCREEN = "Silkscreen"
+    LED = "LED"
     VENT = "Vent"
+
+
+@dataclass(frozen=True)
+class FootprintOutline:
+    """Lightweight PCB footprint outline centered on `(0, 0)` in mm for preview."""
+
+    reference: str
+    x_mm: float
+    y_mm: float
+    width_mm: float
+    height_mm: float
 
 
 @dataclass(frozen=True)
@@ -62,6 +74,10 @@ class CaseParams:
     lid_style: LidStyle = LidStyle.SNAP_FIT
     vent_pattern: VentPattern = VentPattern.SLOTS
     side_vents: bool = False
+    vent_x_mm: float = 0.0
+    vent_y_mm: float = 0.0
+    vent_w_mm: float = 0.0  # 0 = full inner width minus margin
+    vent_h_mm: float = 0.0  # 0 = full inner height minus margin
     snap_lip_height_mm: float = 2.6
     snap_lip_clearance_mm: float = 0.2
     snap_bead_depth_mm: float = 0.45
@@ -112,6 +128,46 @@ def _guess_screw_spec(footprint_name: str, w_mm: float, h_mm: float) -> tuple[fl
     if span >= 7.0:
         return 3.1, 6.4
     return 2.6, 5.6
+
+
+def thread_spec_for_hole(hole_dia_mm: float) -> tuple[str, float, float, float]:
+    """Return `(label, major_d, pitch, pilot_d)` for ISO metric screw sizes."""
+    if hole_dia_mm <= 2.3:
+        return "M2", 2.0, 0.4, 1.65
+    if hole_dia_mm <= 2.8:
+        return "M2.5", 2.5, 0.45, 2.1
+    if hole_dia_mm <= 3.6:
+        return "M3", 3.0, 0.5, 2.55
+    return "M4", 4.0, 0.7, 3.35
+
+
+def extract_footprint_outlines(
+    footprints: Sequence[Footprint3DInfo],
+    edge_bbox: BoundingBox | None,
+) -> list[FootprintOutline]:
+    """Convert PCB footprint snapshots into centered `(x, y, w, h)` mm outlines."""
+    if edge_bbox is not None:
+        cx_nm = edge_bbox.center.x
+        cy_nm = edge_bbox.center.y
+    elif footprints:
+        cx_nm = (min(f.bbox.min_x for f in footprints) + max(f.bbox.max_x for f in footprints)) / 2
+        cy_nm = (min(f.bbox.min_y for f in footprints) + max(f.bbox.max_y for f in footprints)) / 2
+    else:
+        return []
+    outlines: list[FootprintOutline] = []
+    for fp in footprints:
+        rx = (fp.bbox.center.x - cx_nm) / 1_000_000
+        ry = -(fp.bbox.center.y - cy_nm) / 1_000_000
+        outlines.append(
+            FootprintOutline(
+                reference=fp.reference,
+                x_mm=round(rx, 2),
+                y_mm=round(ry, 2),
+                width_mm=max(0.5, round(fp.bbox.width / 1_000_000, 2)),
+                height_mm=max(0.5, round(fp.bbox.height / 1_000_000, 2)),
+            )
+        )
+    return outlines
 
 
 def auto_detect_case_features(
@@ -208,6 +264,22 @@ def auto_detect_case_features(
             )
             continue
 
+        if any(k in hay for k in ("led", "ws2812", "sk6812", "neopixel")):
+            pad = 0.8
+            cutouts.append(
+                CaseCutout(
+                    kind=CutoutKind.LED,
+                    side="top",
+                    x_mm=round(rx, 2),
+                    y_mm=round(ry, 2),
+                    width_mm=round(max(2.6, w_mm + pad), 2),
+                    height_mm=round(max(2.6, h_mm + pad), 2),
+                    label=f"{fp.reference} LED",
+                    enabled=True,
+                )
+            )
+            continue
+
         if any(k in hay for k in ("pinheader", "pinsocket", "header", "jst")):
             dist_left = (bw / 2.0) + rx
             dist_right = (bw / 2.0) - rx
@@ -280,20 +352,40 @@ def generate_vent_holes(
     inner_w: float,
     inner_h: float,
     blocked_rects: Sequence[tuple[float, float, float, float]],
+    *,
+    standoffs: Sequence[Standoff] = (),
+    zone_x: float = 0.0,
+    zone_y: float = 0.0,
+    zone_w: float = 0.0,
+    zone_h: float = 0.0,
 ) -> list[tuple[float, float, float, float]]:
-    """Return rectangular `(x0, y0, x1, y1)` vent openings inside the lid."""
+    """Return rectangular `(x0, y0, x1, y1)` vent openings inside the lid.
+
+    Strictly avoids both `blocked_rects` (cutouts) and every enabled standoff.
+    When `zone_w > 0` / `zone_h > 0`, restricts vents to that customizable region.
+    """
     if pattern is VentPattern.NONE:
         return []
     margin = 4.0
-    x_min, x_max = -inner_w / 2.0 + margin, inner_w / 2.0 - margin
-    y_min, y_max = -inner_h / 2.0 + margin, inner_h / 2.0 - margin
+    bound_x0, bound_x1 = -inner_w / 2.0 + margin, inner_w / 2.0 - margin
+    bound_y0, bound_y1 = -inner_h / 2.0 + margin, inner_h / 2.0 - margin
+    x_min = max(bound_x0, zone_x - zone_w / 2.0) if zone_w > 0.0 else bound_x0
+    x_max = min(bound_x1, zone_x + zone_w / 2.0) if zone_w > 0.0 else bound_x1
+    y_min = max(bound_y0, zone_y - zone_h / 2.0) if zone_h > 0.0 else bound_y0
+    y_max = min(bound_y1, zone_y + zone_h / 2.0) if zone_h > 0.0 else bound_y1
     if x_max <= x_min or y_max <= y_min:
         return []
+
+    all_blocked = list(blocked_rects)
+    for st in standoffs:
+        if st.enabled:
+            r = st.outer_dia_mm / 2.0 + 0.5
+            all_blocked.append((st.x_mm - r, st.y_mm - r, st.x_mm + r, st.y_mm + r))
 
     def _clear(r: tuple[float, float, float, float]) -> bool:
         rx0, ry0, rx1, ry1 = r
         pad = 2.0
-        for bx0, by0, bx1, by1 in blocked_rects:
+        for bx0, by0, bx1, by1 in all_blocked:
             if rx0 < bx1 + pad and rx1 > bx0 - pad and ry0 < by1 + pad and ry1 > by0 - pad:
                 return False
         return True
@@ -302,10 +394,21 @@ def generate_vent_holes(
     if pattern is VentPattern.SLOTS:
         slot_h = 2.2
         pitch_y = 5.0
-        slot_w = min(18.0, (x_max - x_min) * 0.45)
+        span_x = x_max - x_min
+        if span_x < 4.0:
+            return []
+        slot_w = min(18.0, span_x * 0.45 if span_x >= 28.0 else span_x - 1.0)
+        centers_x = (
+            ((x_min + x_max) / 2.0,)
+            if span_x < 28.0
+            else (
+                (x_min + x_max) / 2.0 - slot_w * 0.65,
+                (x_min + x_max) / 2.0 + slot_w * 0.65,
+            )
+        )
         y = y_min + slot_h / 2.0
         while y + slot_h / 2.0 <= y_max:
-            for cx in (0.0,) if (x_max - x_min) < 28.0 else (-slot_w * 0.65, slot_w * 0.65):
+            for cx in centers_x:
                 rect = (cx - slot_w / 2.0, y - slot_h / 2.0, cx + slot_w / 2.0, y + slot_h / 2.0)
                 if rect[0] >= x_min and rect[2] <= x_max and _clear(rect):
                     holes.append(rect)
@@ -549,17 +652,18 @@ def build_case_meshes(
             side_holes[side],
         )
 
-    # Standoffs
+    # Lower standoffs (support bottom of PCB) using print-friendly pilot bores
     for st in standoffs:
         if not st.enabled:
             continue
+        _label, _major, _pitch, pilot_d = thread_spec_for_hole(st.hole_dia_mm)
         bot.add_tube(
             st.x_mm,
             st.y_mm,
             params.floor_mm,
             params.floor_mm + params.standoff_height_mm,
             outer_r=st.outer_dia_mm / 2.0,
-            inner_r=st.hole_dia_mm / 2.0,
+            inner_r=pilot_d / 2.0,
         )
 
     # Lid mesh (built resting on Z=0 for flat 3D printing!)
@@ -581,7 +685,17 @@ def build_case_meshes(
                 r = st.hole_dia_mm / 2.0
                 top_holes.append((st.x_mm - r, st.y_mm - r, st.x_mm + r, st.y_mm + r))
 
-    vent_holes = generate_vent_holes(params.vent_pattern, inner_w, inner_h, top_holes)
+    vent_holes = generate_vent_holes(
+        params.vent_pattern,
+        inner_w,
+        inner_h,
+        top_holes,
+        standoffs=standoffs,
+        zone_x=params.vent_x_mm,
+        zone_y=params.vent_y_mm,
+        zone_w=params.vent_w_mm,
+        zone_h=params.vent_h_mm,
+    )
     all_lid_holes = [*top_holes, *vent_holes]
 
     _add_plate_with_rect_holes(
@@ -594,6 +708,27 @@ def build_case_meshes(
         params.lid_thickness_mm,
         all_lid_holes,
     )
+
+    # Upper clamp bosses on underside of lid bridging down to PCB top surface
+    upper_boss_h = params.inner_height_mm - params.pcb_thickness_mm
+    if upper_boss_h > 0.5:
+        for st in standoffs:
+            if not st.enabled:
+                continue
+            _label, _major, _pitch, pilot_d = thread_spec_for_hole(st.hole_dia_mm)
+            inner_r = (
+                st.hole_dia_mm / 2.0
+                if params.lid_style is LidStyle.SCREW_TOGETHER
+                else pilot_d / 2.0
+            )
+            lid.add_tube(
+                st.x_mm,
+                -st.y_mm,  # lid prints upside-down (flipped around X when assembled)
+                params.lid_thickness_mm,
+                params.lid_thickness_mm + upper_boss_h,
+                outer_r=st.outer_dia_mm / 2.0,
+                inner_r=inner_r,
+            )
 
     if params.lid_style is LidStyle.SNAP_FIT:
         lip_t = 1.2

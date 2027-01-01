@@ -137,4 +137,48 @@ def test_freecad_script_includes_fillets_chamfers_and_snap_fit(tmp_path: Path) -
     assert "makeFillet" in script
     assert "makeChamfer" in script
     assert "snap_fit" in script
+    assert "cut_internal_thread" in script
+    assert "makeHelix" in script
     assert "pcb_case_assembly.step" in script
+
+
+def test_led_detection_standoff_vent_avoidance_and_zone() -> None:
+    from kicad_toolkit.tools.case_generator import (
+        extract_footprint_outlines,
+        thread_spec_for_hole,
+    )
+
+    edge = BoundingBox(0, 0, 50_000_000, 40_000_000)
+    fps = [
+        _fp("1", "MH1", "MountingHole:MountingHole_3.2mm_M3", 5.0, 5.0, 6.0, 6.0),
+        _fp("2", "D1", "LED_SMD:LED_0603_1608Metric", 25.0, 20.0, 1.6, 0.8, value="LED"),
+        _fp("3", "U1", "Package_SO:SOIC-8", 35.0, 20.0, 5.0, 5.0),
+    ]
+    bw, bh, standoffs, cutouts = auto_detect_case_features(fps, edge)
+    assert any(c.kind is CutoutKind.LED and c.enabled for c in cutouts)
+    assert len(extract_footprint_outlines(fps, edge)) == 3
+
+    label, major, pitch, pilot = thread_spec_for_hole(standoffs[0].hole_dia_mm)
+    assert label == "M3" and major > pilot and pitch > 0
+
+    # Vents must avoid BOTH standoffs AND custom zone limits
+    holes = generate_vent_holes(
+        VentPattern.ROUND_GRID,
+        bw,
+        bh,
+        [],
+        standoffs=standoffs,
+        zone_x=-10.0,
+        zone_y=0.0,
+        zone_w=18.0,
+        zone_h=20.0,
+    )
+    assert len(holes) > 0
+    for hx0, hy0, hx1, hy1 in holes:
+        assert hx0 >= -19.1 and hx1 <= -0.9
+        # Must not intersect MH1 at (-20, +15)
+        st = standoffs[0]
+        r = st.outer_dia_mm / 2.0
+        hit_x = hx0 < st.x_mm + r and hx1 > st.x_mm - r
+        hit_y = hy0 < st.y_mm + r and hy1 > st.y_mm - r
+        assert not (hit_x and hit_y)

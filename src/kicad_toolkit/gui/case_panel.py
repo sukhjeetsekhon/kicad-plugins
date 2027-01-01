@@ -15,37 +15,79 @@ from ..tools.case_generator import (
     CaseCutout,
     CaseParams,
     CutoutKind,
+    FootprintOutline,
     LidStyle,
     Standoff,
     VentPattern,
     auto_detect_case_features,
     build_case_meshes,
+    extract_footprint_outlines,
     generate_openscad_script,
     generate_vent_holes,
 )
 
 
 class _CasePreviewCanvas(wx.Panel):
-    """Lightweight 2D top-view preview of the PCB outline, standoffs, cutouts & vents."""
+    """Interactive 2D top-view preview with footprints, cutouts, standoffs & draggable vents."""
 
-    def __init__(self, parent: wx.Window) -> None:
-        super().__init__(parent, size=(-1, 140), style=wx.BORDER_SIMPLE)
+    def __init__(
+        self,
+        parent: wx.Window,
+        on_drag_vent: Callable[[float, float], None] | None = None,
+    ) -> None:
+        super().__init__(parent, size=(-1, 175), style=wx.BORDER_SIMPLE)
         self.SetBackgroundColour(wx.Colour(248, 250, 252))
         self._params = CaseParams()
         self._standoffs: list[Standoff] = []
         self._cutouts: list[CaseCutout] = []
+        self._footprints: list[FootprintOutline] = []
+        self._on_drag_vent = on_drag_vent
+        self._dragging = False
+        self._scale = 1.0
+        self._cx = 0.0
+        self._cy = 0.0
         self.Bind(wx.EVT_PAINT, self._on_paint)
+        self.Bind(wx.EVT_LEFT_DOWN, self._on_left_down)
+        self.Bind(wx.EVT_MOTION, self._on_motion)
+        self.Bind(wx.EVT_LEFT_UP, self._on_left_up)
+        self.Bind(wx.EVT_MOUSE_CAPTURE_LOST, self._on_left_up)
 
     def update_scene(
         self,
         params: CaseParams,
         standoffs: list[Standoff],
         cutouts: list[CaseCutout],
+        footprints: list[FootprintOutline] = (),
     ) -> None:
         self._params = params
         self._standoffs = list(standoffs)
         self._cutouts = list(cutouts)
+        self._footprints = list(footprints)
         self.Refresh()
+
+    def _screen_to_mm(self, px: int, py: int) -> tuple[float, float]:
+        if self._scale <= 1e-6:
+            return 0.0, 0.0
+        return (px - self._cx) / self._scale, -(py - self._cy) / self._scale
+
+    def _on_left_down(self, event: wx.MouseEvent) -> None:
+        if self._on_drag_vent is None:
+            return
+        self._dragging = True
+        if not self.HasCapture():
+            self.CaptureMouse()
+        vx, vy = self._screen_to_mm(event.GetX(), event.GetY())
+        self._on_drag_vent(vx, vy)
+
+    def _on_motion(self, event: wx.MouseEvent) -> None:
+        if self._dragging and self._on_drag_vent is not None and event.Dragging():
+            vx, vy = self._screen_to_mm(event.GetX(), event.GetY())
+            self._on_drag_vent(vx, vy)
+
+    def _on_left_up(self, _event: wx.Event) -> None:
+        self._dragging = False
+        if self.HasCapture():
+            self.ReleaseMouse()
 
     def _on_paint(self, _event: wx.Event) -> None:
         dc = wx.PaintDC(self)
@@ -59,6 +101,7 @@ class _CasePreviewCanvas(wx.Panel):
         outer_h = inner_h + 2.0 * p.wall_mm
         scale = min((cw - 24) / max(1.0, outer_w), (ch - 24) / max(1.0, outer_h))
         cx, cy = cw / 2.0, ch / 2.0
+        self._scale, self._cx, self._cy = scale, cx, cy
 
         def _rect(x0: float, y0: float, x1: float, y1: float) -> tuple[int, int, int, int]:
             px0 = int(round(cx + x0 * scale))
@@ -78,7 +121,41 @@ class _CasePreviewCanvas(wx.Panel):
         hw, hh = p.board_w_mm / 2, p.board_h_mm / 2
         dc.DrawRectangle(*_rect(-hw, -hh, hw, hh))
 
-        # Vents
+        # Component footprint outlines (for placement reference)
+        dc.SetPen(wx.Pen(wx.Colour(100, 116, 139), 1, wx.PENSTYLE_DOT))
+        dc.SetBrush(wx.TRANSPARENT_BRUSH)
+        small_font = wx.Font(
+            7, wx.FONTFAMILY_SWISS, wx.FONTSTYLE_NORMAL, wx.FONTWEIGHT_NORMAL
+        )
+        dc.SetFont(small_font)
+        dc.SetTextForeground(wx.Colour(71, 85, 105))
+        for fp in self._footprints:
+            rx, ry, rw, rh = _rect(
+                fp.x_mm - fp.width_mm / 2,
+                fp.y_mm - fp.height_mm / 2,
+                fp.x_mm + fp.width_mm / 2,
+                fp.y_mm + fp.height_mm / 2,
+            )
+            dc.DrawRectangle(rx, ry, rw, rh)
+            if rw >= 16 and rh >= 10:
+                dc.DrawText(fp.reference, rx + 2, ry + 1)
+
+        # Customizable vent zone outline
+        if p.vent_pattern is not VentPattern.NONE and (p.vent_w_mm > 0 or p.vent_h_mm > 0):
+            zw = p.vent_w_mm if p.vent_w_mm > 0 else inner_w - 8.0
+            zh = p.vent_h_mm if p.vent_h_mm > 0 else inner_h - 8.0
+            dc.SetPen(wx.Pen(wx.Colour(14, 116, 144), 1, wx.PENSTYLE_SHORT_DASH))
+            dc.SetBrush(wx.TRANSPARENT_BRUSH)
+            dc.DrawRectangle(
+                *_rect(
+                    p.vent_x_mm - zw / 2,
+                    p.vent_y_mm - zh / 2,
+                    p.vent_x_mm + zw / 2,
+                    p.vent_y_mm + zh / 2,
+                )
+            )
+
+        # Vents (strictly avoiding BOTH cutouts AND standoffs!)
         top_blocked = [
             (
                 c.x_mm - c.width_mm / 2,
@@ -92,7 +169,15 @@ class _CasePreviewCanvas(wx.Panel):
         dc.SetPen(wx.Pen(wx.Colour(148, 163, 184), 1))
         dc.SetBrush(wx.Brush(wx.Colour(203, 213, 225)))
         for vx0, vy0, vx1, vy1 in generate_vent_holes(
-            p.vent_pattern, inner_w, inner_h, top_blocked
+            p.vent_pattern,
+            inner_w,
+            inner_h,
+            top_blocked,
+            standoffs=self._standoffs,
+            zone_x=p.vent_x_mm,
+            zone_y=p.vent_y_mm,
+            zone_w=p.vent_w_mm,
+            zone_h=p.vent_h_mm,
         ):
             dc.DrawRectangle(*_rect(vx0, vy0, vx1, vy1))
 
@@ -103,6 +188,9 @@ class _CasePreviewCanvas(wx.Panel):
             if c.kind is CutoutKind.HEADER:
                 dc.SetPen(wx.Pen(wx.Colour(29, 78, 216), 1))
                 dc.SetBrush(wx.Brush(wx.Colour(191, 219, 254)))
+            elif c.kind is CutoutKind.LED:
+                dc.SetPen(wx.Pen(wx.Colour(180, 83, 9), 1))
+                dc.SetBrush(wx.Brush(wx.Colour(254, 240, 138)))
             elif c.kind in (CutoutKind.PORT, CutoutKind.TERMINAL):
                 dc.SetPen(wx.Pen(wx.Colour(194, 65, 12), 1))
                 dc.SetBrush(wx.Brush(wx.Colour(254, 215, 170)))
@@ -170,6 +258,7 @@ class CasePanel(scrolledpanel.ScrolledPanel):
         self._set_status = set_status
         self._standoffs: list[Standoff] = []
         self._cutouts: list[CaseCutout] = []
+        self._footprints: list[FootprintOutline] = []
         self._step_backend = detect_step_backend()
         self._build_ui()
         self._refresh_preview()
@@ -181,7 +270,7 @@ class CasePanel(scrolledpanel.ScrolledPanel):
         self.scan_btn.Bind(wx.EVT_BUTTON, self._on_scan)
         root.Add(self.scan_btn, 0, wx.EXPAND | wx.ALL, 6)
 
-        self.preview = _CasePreviewCanvas(self)
+        self.preview = _CasePreviewCanvas(self, on_drag_vent=self._on_drag_vent)
         root.Add(self.preview, 0, wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM, 6)
 
         dim_box = wx.StaticBoxSizer(wx.VERTICAL, self, label="Dimensions (mm)")
@@ -234,6 +323,25 @@ class CasePanel(scrolledpanel.ScrolledPanel):
         self.use_freecad_cb.SetValue(fc_avail)
         self.use_freecad_cb.Enable(fc_avail)
         opt_box.Add(self.use_freecad_cb, 0, wx.LEFT | wx.RIGHT | wx.BOTTOM, 6)
+
+        vz_row = wx.BoxSizer(wx.HORIZONTAL)
+        self.vent_x_in = wx.TextCtrl(self, value="0.0", size=(44, -1))
+        self.vent_y_in = wx.TextCtrl(self, value="0.0", size=(44, -1))
+        self.vent_w_in = wx.TextCtrl(self, value="0.0", size=(44, -1))
+        self.vent_h_in = wx.TextCtrl(self, value="0.0", size=(44, -1))
+        vz_row.Add(
+            wx.StaticText(self, label="Vent X/Y/W/H:"),
+            0,
+            wx.ALIGN_CENTER_VERTICAL | wx.RIGHT,
+            4,
+        )
+        for ctrl in (self.vent_x_in, self.vent_y_in, self.vent_w_in, self.vent_h_in):
+            vz_row.Add(ctrl, 0, wx.RIGHT, 3)
+            ctrl.Bind(wx.EVT_TEXT, lambda _e: self._refresh_preview())
+        reset_vz = wx.Button(self, label="Full", size=(42, -1))
+        reset_vz.Bind(wx.EVT_BUTTON, self._on_reset_vent_zone)
+        vz_row.Add(reset_vz, 0)
+        opt_box.Add(vz_row, 0, wx.LEFT | wx.RIGHT | wx.BOTTOM, 6)
         root.Add(opt_box, 0, wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM, 6)
 
         feat_box = wx.StaticBoxSizer(wx.VERTICAL, self, label="Detected Features (toggle on/off)")
@@ -293,7 +401,34 @@ class CasePanel(scrolledpanel.ScrolledPanel):
             lid_style=lid_map.get(self.lid_choice.GetSelection(), LidStyle.SNAP_FIT),
             vent_pattern=vent_map.get(self.vent_choice.GetSelection(), VentPattern.SLOTS),
             side_vents=self.side_vents_cb.GetValue(),
+            vent_x_mm=self._signed_float(self.vent_x_in, 0.0),
+            vent_y_mm=self._signed_float(self.vent_y_in, 0.0),
+            vent_w_mm=_f(self.vent_w_in, 0.0),
+            vent_h_mm=_f(self.vent_h_in, 0.0),
         )
+
+    @staticmethod
+    def _signed_float(ctrl: wx.TextCtrl, default: float) -> float:
+        try:
+            return float(ctrl.GetValue())
+        except ValueError:
+            return default
+
+    def _on_drag_vent(self, vx: float, vy: float) -> None:
+        self.vent_x_in.ChangeValue(f"{vx:.1f}")
+        self.vent_y_in.ChangeValue(f"{vy:.1f}")
+        if self._signed_float(self.vent_w_in, 0.0) <= 0.0:
+            self.vent_w_in.ChangeValue("20.0")
+        if self._signed_float(self.vent_h_in, 0.0) <= 0.0:
+            self.vent_h_in.ChangeValue("16.0")
+        self._refresh_preview()
+
+    def _on_reset_vent_zone(self, _event: wx.Event) -> None:
+        self.vent_x_in.ChangeValue("0.0")
+        self.vent_y_in.ChangeValue("0.0")
+        self.vent_w_in.ChangeValue("0.0")
+        self.vent_h_in.ChangeValue("0.0")
+        self._refresh_preview()
 
     def _populate_features(self) -> None:
         self.feat_list.Clear()
@@ -321,7 +456,9 @@ class CasePanel(scrolledpanel.ScrolledPanel):
         self._refresh_preview()
 
     def _refresh_preview(self) -> None:
-        self.preview.update_scene(self._read_params(), self._standoffs, self._cutouts)
+        self.preview.update_scene(
+            self._read_params(), self._standoffs, self._cutouts, self._footprints
+        )
 
     def _on_scan(self, _event: wx.Event) -> None:
         adapter = self._get_adapter()
@@ -338,6 +475,7 @@ class CasePanel(scrolledpanel.ScrolledPanel):
         self.bh_in.ChangeValue(f"{bh:.2f}")
         self._standoffs = standoffs
         self._cutouts = cutouts
+        self._footprints = extract_footprint_outlines(fps, edge_bbox)
         self._populate_features()
         self._refresh_preview()
         self._set_status(

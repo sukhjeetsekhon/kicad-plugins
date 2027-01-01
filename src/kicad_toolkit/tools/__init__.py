@@ -26,13 +26,16 @@ from .case_generator import (
     CaseCutout,
     CaseParams,
     CutoutKind,
+    FootprintOutline,
     LidStyle,
     Standoff,
     VentPattern,
     auto_detect_case_features,
     build_case_meshes,
+    extract_footprint_outlines,
     generate_openscad_script,
     generate_vent_holes,
+    thread_spec_for_hole,
 )
 from .circular_place import RadialRotateMode, compute_circular_placement
 from .header_labels import (
@@ -115,6 +118,7 @@ __all__ = [
     "CaseParams",
     "CutoutKind",
     "FindField",
+    "FootprintOutline",
     "LabelLayerMode",
     "LabelOrientationMode",
     "LabelSide",
@@ -166,6 +170,7 @@ __all__ = [
     "default_labels_for_header",
     "estimate_pcba_fees",
     "export_estimate_csv",
+    "extract_footprint_outlines",
     "filter_footprints",
     "find_kicad_3dmodel_match",
     "generate_openscad_script",
@@ -188,4 +193,5 @@ __all__ = [
     "resolve_layers",
     "seq_label_group_name",
     "strip_net_prefix",
+    "thread_spec_for_hole",
 ]
