@@ -10,6 +10,7 @@ src/kicad_toolkit/
 │   ├── units.py                 # mm / mil / in <-> nanometers (nm)
 │   ├── settings.py              # Persistent JSON settings (~/.config/kicad-toolkit/settings.json)
 │   ├── jlc_client.py            # Stdlib JLCPCB component lookup/search client + JSON cache
+│   ├── easyeda_3d_client.py     # Stdlib EasyEDA 3D STEP/OBJ fetcher + OBJ->VRML converter
 │   └── adapters.py              # EditorAdapter protocol, PcbIpcAdapter, SchematicAdapterStub
 ├── tools/
 │   ├── align_distribute.py      # Tool 1: Align, Space, Pair, Swap, Reverse, Mirror
@@ -22,9 +23,10 @@ src/kicad_toolkit/
 │   ├── quick_finder.py          # Tool 9: Component / Net Quick Finder
 │   ├── snap_to_grid.py          # Tool 10: Snap to Grid
 │   ├── place_by_sch.py          # Tool 11: Place By Schematic (stdlib S-expr parser)
-│   └── seq_labels.py            # Tool 12: Sequential Footprint Silkscreen Labels
+│   ├── seq_labels.py            # Tool 12: Sequential Footprint Silkscreen Labels
+│   └── models_3d.py             # Tool 13: 3D Model Auto-Importer & VRML Placeholders
 └── gui/
-    ├── main_window.py           # Floating 12-tab palette, Clean View toggle, SW_HIDE fix
+    ├── main_window.py           # Floating 13-tab palette, Clean View toggle, SW_HIDE fix
     ├── icons.py                 # Programmatic 16x16 white-badge button icons
     ├── align_panel.py           # UI for Tool 1 (scrollable)
     ├── rotate_panel.py          # UI for Tool 2 (scrollable)
@@ -38,7 +40,8 @@ src/kicad_toolkit/
     ├── finder_panel.py          # UI for Tool 9
     ├── grid_panel.py            # UI for Tool 10 (scrollable)
     ├── by_sch_panel.py          # UI for Tool 11 (scrollable)
-    └── seq_labels_panel.py      # UI for Tool 12 (scrollable)
+    ├── seq_labels_panel.py      # UI for Tool 12 (scrollable)
+    └── models_3d_panel.py       # UI for Tool 13 (scrollable + background downloader)
 ```
 
 ## Design Principles

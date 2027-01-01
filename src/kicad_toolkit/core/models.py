@@ -192,3 +192,17 @@ class BoardStatsSnapshot:
     edge_bbox: BoundingBox | None
     copper_layers: int
     footprints: tuple[BoardFootprintInfo, ...]
+
+
+@dataclass(frozen=True)
+class Footprint3DInfo:
+    """Snapshot of a PCB footprint's 3D model metadata and size."""
+
+    item_id: str
+    reference: str
+    value: str
+    lcsc: str
+    footprint_name: str
+    description: str
+    bbox: BoundingBox
+    existing_models: tuple[str, ...] = ()

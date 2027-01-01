@@ -17,6 +17,7 @@ from .grid_panel import GridPanel
 from .header_labels_panel import HeaderLabelsPanel
 from .jlc_cost_panel import JlcCostPanel
 from .matrix_panel import MatrixPanel
+from .models_3d_panel import Models3DPanel
 from .refdes_tidy_panel import RefDesTidyPanel
 from .rotate_panel import RotateInPlacePanel
 from .seq_labels_panel import SeqLabelsPanel
@@ -153,6 +154,11 @@ class KiCadToolkitFrame(wx.Frame):
             get_adapter=self._get_active_adapter,
             set_status=self._set_status,
         )
+        self.models_3d_panel = Models3DPanel(
+            self.notebook,
+            get_adapter=self._get_active_adapter,
+            set_status=self._set_status,
+        )
         self.notebook.AddPage(self.align_panel, "Align && Space")
         self.notebook.AddPage(self.rotate_panel, "Rotate In-Place")
         self.notebook.AddPage(self.labels_panel, "Pin Labels")
@@ -165,6 +171,7 @@ class KiCadToolkitFrame(wx.Frame):
         self.notebook.AddPage(self.finder_panel, "Finder")
         self.notebook.AddPage(self.grid_panel, "Grid")
         self.notebook.AddPage(self.by_sch_panel, "By Sch")
+        self.notebook.AddPage(self.models_3d_panel, "3D Models")
 
         root.Add(self.notebook, 1, wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM, 6)
         panel.SetSizer(root)

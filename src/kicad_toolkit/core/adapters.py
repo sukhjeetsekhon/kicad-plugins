@@ -16,6 +16,7 @@ from .models import (
     BomFootprint,
     BoundingBox,
     FieldTidySpec,
+    Footprint3DInfo,
     HeaderSnapshot,
     ItemSnapshot,
     ItemTransform,
@@ -103,6 +104,20 @@ class EditorAdapter(Protocol):
         """Return the likely sibling `.kicad_sch` path for the open board, if known."""
         ...
 
+    def get_footprints_3d_info(self, *, selected_only: bool = False) -> list[Footprint3DInfo]:
+        """Return 3D model metadata and bounding boxes for board footprints."""
+        ...
+
+    def attach_3d_models(
+        self,
+        model_paths_by_id: dict[str, str],
+        description: str,
+        *,
+        replace_existing: bool = True,
+    ) -> int:
+        """Attach 3D model files to the given footprints in a single undoable commit."""
+        ...
+
 
 class SchematicAdapterStub:
     """Placeholder adapter for future KiCad Schematic Editor support."""
@@ -180,6 +195,22 @@ class SchematicAdapterStub:
     def get_board_schematic_path(self) -> str | None:
         raise AdapterError(
             "Live Schematic Editor editing is not yet available via the KiCad IPC API."
+        )
+
+    def get_footprints_3d_info(self, *, selected_only: bool = False) -> list[Footprint3DInfo]:
+        raise AdapterError(
+            "3D model management is only available in the PCB Editor."
+        )
+
+    def attach_3d_models(
+        self,
+        model_paths_by_id: dict[str, str],
+        description: str,
+        *,
+        replace_existing: bool = True,
+    ) -> int:
+        raise AdapterError(
+            "3D model management is only available in the PCB Editor."
         )
 
 
@@ -837,3 +868,128 @@ class PcbIpcAdapter:
         except Exception:
             return None
         return None
+
+    def get_footprints_3d_info(self, *, selected_only: bool = False) -> list[Footprint3DInfo]:
+        board = self._get_board()
+        from kipy.board_types import FootprintInstance
+
+        if selected_only:
+            try:
+                selection = board.get_selection(types=[FootprintInstance])
+            except TypeError:
+                selection = [
+                    item for item in board.get_selection() if isinstance(item, FootprintInstance)
+                ]
+            footprints = list(selection)
+        else:
+            footprints = list(board.get_footprints())
+
+        snaps = {s.item_id: s for s in self._snapshot_footprints(board, footprints)}
+        lcsc_keys = ("lcsc", "lcsc part", "lcsc#", "lcsc_part", "jlcpcb", "part number")
+        results: list[Footprint3DInfo] = []
+        for fp in footprints:
+            fp_id = str(fp.id.value)
+            snap = snaps.get(fp_id)
+            if snap is None:
+                continue
+            try:
+                value = str(fp.value_field.text.value)
+            except Exception:
+                value = ""
+            try:
+                desc = str(fp.description_field.text.value)
+            except Exception:
+                desc = ""
+            lcsc = ""
+            try:
+                for item in getattr(fp, "texts_and_fields", ()):
+                    name = str(getattr(item, "name", "") or "").strip().lower()
+                    if name in lcsc_keys:
+                        text_obj = getattr(item, "text", None)
+                        raw = str(getattr(text_obj, "value", "") or "").strip().upper()
+                        if raw:
+                            lcsc = raw
+                            break
+            except Exception:
+                pass
+
+            defn = getattr(fp, "definition", None)
+            fp_name = ""
+            models: list[str] = []
+            if defn is not None:
+                lib_id = getattr(defn, "id", None)
+                if lib_id is not None:
+                    lib = str(getattr(lib_id, "library", "") or "")
+                    name = str(getattr(lib_id, "name", "") or "")
+                    fp_name = f"{lib}:{name}" if lib and name else (name or lib)
+                try:
+                    for m in getattr(defn, "models", ()):
+                        fname = str(getattr(m, "filename", "") or "").strip()
+                        if fname:
+                            models.append(fname)
+                except Exception:
+                    pass
+
+            results.append(
+                Footprint3DInfo(
+                    item_id=fp_id,
+                    reference=snap.reference,
+                    value=value,
+                    lcsc=lcsc,
+                    footprint_name=fp_name,
+                    description=desc,
+                    bbox=snap.bbox,
+                    existing_models=tuple(models),
+                )
+            )
+        return results
+
+    def attach_3d_models(
+        self,
+        model_paths_by_id: dict[str, str],
+        description: str,
+        *,
+        replace_existing: bool = True,
+    ) -> int:
+        if not model_paths_by_id:
+            return 0
+        board = self._get_board()
+        from kipy.board_types import Footprint3DModel, Vector3D
+
+        all_fps = list(board.get_footprints())
+        to_update = []
+        for fp in all_fps:
+            fp_id = str(fp.id.value)
+            target_path = model_paths_by_id.get(fp_id)
+            if not target_path:
+                continue
+            defn = getattr(fp, "definition", None)
+            if defn is None:
+                continue
+            model = Footprint3DModel()
+            model.filename = target_path
+            model.scale = Vector3D.from_xyz(1.0, 1.0, 1.0)
+            model.rotation = Vector3D.from_xyz(0.0, 0.0, 0.0)
+            model.offset = Vector3D.from_xyz(0.0, 0.0, 0.0)
+            model.visible = True
+            model.opacity = 1.0
+            try:
+                proto_models = defn.proto.models
+                if replace_existing:
+                    del proto_models[:]
+                proto_models.append(model.proto)
+                to_update.append(fp)
+            except Exception:
+                continue
+
+        if not to_update:
+            return 0
+
+        commit = board.begin_commit()
+        try:
+            board.update_items(to_update)
+            board.push_commit(commit, description)
+        except Exception as exc:
+            board.drop_commit(commit)
+            raise AdapterError(f"Failed to attach 3D models: {exc}") from exc
+        return len(to_update)

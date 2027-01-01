@@ -95,6 +95,15 @@ An extensible, always-on-top floating multi-tool palette for **KiCad 9+ / 10** b
 - **Placement & Styling**: Side (`Above`, `Below`, `Left`, `Right`, `Center`), offset from bounding-box edge (`mm`), Layer (`Auto`, `Front (F.Silkscreen)`, `Back (B.Silkscreen)` mirrored, `Both sides`), Orientation (`0°`, `90°`, `-90°`, `180°`), text height, and stroke thickness.
 - **Replace existing labels**: Optional checkbox groups generated labels in a dedicated PCB group so re-running cleanly replaces prior labels in a single undoable commit.
 
+### 13. 3D Model Auto-Importer (`3D Models` tab)
+- Scans all (or selected) PCB footprints for **missing** or **broken-path** 3D models and deduplicates them by **LCSC part number** or package/size so each model is fetched only once.
+- **3-stage fallback** (each toggleable):
+  1. **EasyEDA / LCSC download** — fetches real `.step` (or converts `.obj` → `.wrl`) via EasyEDA's public component API.
+  2. **KiCad built-in 3D library** — matches footprint names against installed `${KICAD*_3DMODEL_DIR}` `.step`/`.wrl` shapes (prefers `.step`).
+  3. **Procedural VRML placeholder** — generates package-aware colored `.wrl` boxes sized to the footprint bounding box with guessed heights (resistors/caps low, ICs medium, headers tall).
+- Saves downloaded and generated files to `~/.cache/kicad-toolkit/3dmodels/` using absolute paths (zero extra dependencies, runs on a background thread with live progress bar).
+- **One-click attach** applies all resolved models to matching footprints in a **single undoable commit**, with per-row checkboxes, **Select on PCB**, and **Open Models Dir**.
+
 ### Saved Presets / Settings
 - Your preferred gaps, units, RefDes sizes, header label defaults, JLCPCB fees, mounting-hole insets, and **On top** toggle persist automatically across sessions in `~/.config/kicad-toolkit/settings.json`.
 
