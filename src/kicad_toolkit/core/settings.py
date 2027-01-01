@@ -32,6 +32,7 @@ class ToolkitSettings:
     hole_inset_y: str = "3.5"
     grid_size: str = "1.0"
     grid_unit_idx: int = 0
+    align_snap_grid: bool = False
     sch_scale: str = "0.5"
 
 

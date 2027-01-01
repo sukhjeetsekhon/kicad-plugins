@@ -432,3 +432,69 @@ def test_mirror_formation_preserves_spacing() -> None:
     res = compute_mirror_formation([a, b, c], Axis.HORIZONTAL, ref_mode=ReferenceMode.ORIGIN)
     assert [from_nm(t.new_position.x, Unit.MM) for t in res] == [10.0, 8.0, 0.0]
     assert [from_nm(t.new_position.y, Unit.MM) for t in res] == [10.0, 10.0, 10.0]
+
+
+def test_distribute_grid_aware_rounds_up_without_overlap() -> None:
+    # Odd 2.15mm widths + 1.0mm requested gap on a 1.0mm grid -> raw pitch 3.15mm.
+    # Naive align+snap would round gaps down/overlap; grid-aware rounds UP to 4.0mm pitch.
+    items = [
+        make_item("1", "D1", x_mm=0.2, y_mm=0.0, w_mm=2.15, h_mm=1.0),
+        make_item("2", "D2", x_mm=4.0, y_mm=0.0, w_mm=2.15, h_mm=1.0),
+        make_item("3", "D3", x_mm=9.0, y_mm=0.0, w_mm=2.15, h_mm=1.0),
+    ]
+    grid = to_nm(1.0, Unit.MM)
+    gap = to_nm(1.0, Unit.MM)
+    res = compute_distribute(
+        items,
+        axis=Axis.HORIZONTAL,
+        spacing_nm=gap,
+        anchor=Anchor.START,
+        ref_mode=ReferenceMode.BBOX,
+        grid_nm=grid,
+    )
+    xs = [t.new_position.x for t in res]
+    # Every origin is an exact multiple of grid_nm.
+    assert all(x % grid == 0 for x in xs)
+    # Every edge-to-edge gap is >= requested 1.0mm gap (no overlap!).
+    hw = to_nm(2.15, Unit.MM) / 2
+    for left, right in zip(xs, xs[1:], strict=False):
+        actual_gap = (right - hw) - (left + hw)
+        assert actual_gap >= gap
+
+
+def test_pair_auto_layout_grid_aware_no_overlap() -> None:
+    leds = [
+        make_item("d1", "D1", x_mm=10.3, y_mm=0.4, w_mm=2.3, h_mm=2.3),
+        make_item("d2", "D2", x_mm=10.7, y_mm=5.2, w_mm=2.3, h_mm=2.3),
+    ]
+    resistors = [
+        make_item("r1", "R1", x_mm=15.1, y_mm=1.2, w_mm=1.8, h_mm=1.2),
+        make_item("r2", "R2", x_mm=15.9, y_mm=6.1, w_mm=1.8, h_mm=1.2),
+    ]
+    grid = to_nm(1.0, Unit.MM)
+    pair_gap = to_nm(1.0, Unit.MM)
+    row_gap = to_nm(1.0, Unit.MM)
+    res = compute_pair_auto_layout(
+        leds,
+        resistors,
+        axis=Axis.VERTICAL,
+        pair_anchor=PairAnchor.GROUP_A,
+        pair_side=PairSide.AFTER,
+        anchor=Anchor.START,
+        ref_mode=ReferenceMode.BBOX,
+        pair_gap_nm=pair_gap,
+        row_col_gap_nm=row_gap,
+        grid_nm=grid,
+    )
+    by_id = {t.item_id: t for t in res}
+    for tr in res:
+        assert tr.new_position.x % grid == 0
+        assert tr.new_position.y % grid == 0
+    # Horizontal gap between D1 right edge and R1 left edge >= pair_gap.
+    d1_right = by_id["d1"].new_position.x + to_nm(2.3, Unit.MM) / 2
+    r1_left = by_id["r1"].new_position.x - to_nm(1.8, Unit.MM) / 2
+    assert r1_left - d1_right >= pair_gap
+    # Vertical gap between D1 bottom and D2 top >= row_gap.
+    d1_bot = by_id["d1"].new_position.y + to_nm(2.3, Unit.MM) / 2
+    d2_top = by_id["d2"].new_position.y - to_nm(2.3, Unit.MM) / 2
+    assert d2_top - d1_bot >= row_gap

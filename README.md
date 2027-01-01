@@ -16,6 +16,7 @@ An extensible, always-on-top floating multi-tool palette for **KiCad 9+ / 10** b
   - `Bounding box (edge-to-edge)` (default — avoids overlaps for mixed-size parts)
   - `Footprint origin (center-to-center)` (uniform pitch like `2.54 mm`)
 - **Units**: `mm` (default), `mil`, or `in`.
+- **Grid-Aware Snap (`Snap to grid`)**: Checkbox + grid size right inside **Align & Space** (persisted with the `Grid` tab). Snaps all origins exact-on-grid and rounds spacing **up** so every gap stays `>=` your requested gap with zero overlaps across Align, Space, Pair Align, Space Pairs, and Auto Columns/Rows.
 - **Pair Align (Group A ↔ Group B)**:
   - Capture two groups (e.g., select 10 LEDs → **Set Group A**, select 10 resistors → **Set Group B**), align each group directly with **`A Row` / `A Col` / `B Row` / `B Col`**, then align pairs horizontally or vertically in one click.
   - Pair by **Spatial order** or **Reference number** (`D1↔R1`).

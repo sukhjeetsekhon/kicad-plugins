@@ -52,7 +52,7 @@ class AlignDistributePanel(scrolledpanel.ScrolledPanel):
 
         # Reference mode & Anchor
         opts_box = wx.StaticBoxSizer(wx.VERTICAL, self, label="Options")
-        grid = wx.FlexGridSizer(rows=4, cols=2, vgap=6, hgap=8)
+        grid = wx.FlexGridSizer(rows=5, cols=2, vgap=6, hgap=8)
         grid.AddGrowableCol(1, 1)
 
         grid.Add(wx.StaticText(self, label="Target:"), 0, wx.ALIGN_CENTER_VERTICAL)
@@ -98,6 +98,15 @@ class AlignDistributePanel(scrolledpanel.ScrolledPanel):
         spacing_row.Add(self.spacing_input, 1, wx.EXPAND | wx.RIGHT, 6)
         spacing_row.Add(self.unit_choice, 0)
         grid.Add(spacing_row, 1, wx.EXPAND)
+
+        self.snap_grid_cb = wx.CheckBox(self, label="Snap to grid:")
+        self.snap_grid_cb.SetValue(False)
+        self.snap_grid_cb.SetToolTip(
+            "Snap origins to grid and round spacing UP to prevent overlaps"
+        )
+        grid.Add(self.snap_grid_cb, 0, wx.ALIGN_CENTER_VERTICAL)
+        self.snap_grid_input = wx.TextCtrl(self, value="1.0")
+        grid.Add(self.snap_grid_input, 1, wx.EXPAND)
 
         opts_box.Add(grid, 0, wx.EXPAND | wx.ALL, 6)
         root.Add(opts_box, 0, wx.EXPAND | wx.ALL, 8)
@@ -311,6 +320,15 @@ class AlignDistributePanel(scrolledpanel.ScrolledPanel):
     def _selected_pair_spacing_nm(self) -> int | None:
         return self._read_length_nm(self.pair_spacing_input, "row/col gap")
 
+    def _selected_grid_nm(self) -> int | None:
+        if not self.snap_grid_cb.GetValue():
+            return None
+        val = self._read_length_nm(self.snap_grid_input, "grid size")
+        if val is not None and val <= 0:
+            wx.MessageBox("Grid size must be greater than 0.", "KiCad Toolkit", parent=self)
+            return None
+        return val
+
     def _read_length_nm(self, ctrl: wx.TextCtrl, label: str) -> int | None:
         raw = ctrl.GetValue().strip()
         try:
@@ -402,6 +420,9 @@ class AlignDistributePanel(scrolledpanel.ScrolledPanel):
             return
         anchor = self._selected_anchor()
         ref_mode = self._selected_ref_mode()
+        grid_nm = self._selected_grid_nm()
+        if self.snap_grid_cb.GetValue() and grid_nm is None:
+            return
         label = "horizontally" if axis is Axis.HORIZONTAL else "vertically"
         desc = f"KiCad Toolkit: Align Group {which} {label}"
         try:
@@ -410,7 +431,9 @@ class AlignDistributePanel(scrolledpanel.ScrolledPanel):
             if len(items) < 2:
                 self._set_status(f"Need at least 2 footprints in Group {which}.")
                 return
-            transforms = compute_align(items, axis=axis, anchor=anchor, ref_mode=ref_mode)
+            transforms = compute_align(
+                items, axis=axis, anchor=anchor, ref_mode=ref_mode, grid_nm=grid_nm
+            )
             count = adapter.apply_transforms(transforms, desc)
             self._set_status(f"Aligned Group {which} {label} ({count} updated).")
         except Exception as exc:
@@ -427,6 +450,9 @@ class AlignDistributePanel(scrolledpanel.ScrolledPanel):
             gap_nm = self._selected_spacing_nm()
             if gap_nm is None:
                 return
+        grid_nm = self._selected_grid_nm()
+        if self.snap_grid_cb.GetValue() and grid_nm is None:
+            return
 
         pair_mode = (
             PairMode.REFERENCE_NUMBER
@@ -462,6 +488,7 @@ class AlignDistributePanel(scrolledpanel.ScrolledPanel):
                 pair_side=pair_side,
                 ref_mode=ref_mode,
                 gap_nm=gap_nm,
+                grid_nm=grid_nm,
             )
             pair_count = min(len(group_a), len(group_b))
             label = "horizontally" if axis is Axis.HORIZONTAL else "vertically"
@@ -482,6 +509,9 @@ class AlignDistributePanel(scrolledpanel.ScrolledPanel):
 
         spacing_nm = self._selected_pair_spacing_nm()
         if spacing_nm is None:
+            return
+        grid_nm = self._selected_grid_nm()
+        if self.snap_grid_cb.GetValue() and grid_nm is None:
             return
 
         pair_mode = (
@@ -515,6 +545,7 @@ class AlignDistributePanel(scrolledpanel.ScrolledPanel):
                 pair_anchor=pair_anchor,
                 anchor=anchor,
                 ref_mode=ref_mode,
+                grid_nm=grid_nm,
             )
             label = "horizontally" if axis is Axis.HORIZONTAL else "vertically"
             desc = f"KiCad Toolkit: Space {pair_count} pair(s) {label}"
@@ -540,6 +571,9 @@ class AlignDistributePanel(scrolledpanel.ScrolledPanel):
 
         row_col_gap_nm = self._selected_pair_spacing_nm()
         if row_col_gap_nm is None:
+            return
+        grid_nm = self._selected_grid_nm()
+        if self.snap_grid_cb.GetValue() and grid_nm is None:
             return
 
         pair_mode = (
@@ -581,6 +615,7 @@ class AlignDistributePanel(scrolledpanel.ScrolledPanel):
                 ref_mode=ref_mode,
                 pair_gap_nm=pair_gap_nm,
                 row_col_gap_nm=row_col_gap_nm,
+                grid_nm=grid_nm,
             )
             count = adapter.apply_transforms(transforms, desc)
             pair_count = min(len(group_a), len(group_b))
@@ -594,15 +629,23 @@ class AlignDistributePanel(scrolledpanel.ScrolledPanel):
     def _run_align(self, axis: Axis) -> None:
         anchor = self._selected_anchor()
         ref_mode = self._selected_ref_mode()
+        grid_nm = self._selected_grid_nm()
+        if self.snap_grid_cb.GetValue() and grid_nm is None:
+            return
         label = "Align horizontally" if axis is Axis.HORIZONTAL else "Align vertically"
         self._execute(
-            lambda items: compute_align(items, axis=axis, anchor=anchor, ref_mode=ref_mode),
+            lambda items: compute_align(
+                items, axis=axis, anchor=anchor, ref_mode=ref_mode, grid_nm=grid_nm
+            ),
             f"KiCad Toolkit: {label}",
         )
 
     def _run_distribute(self, axis: Axis) -> None:
         spacing_nm = self._selected_spacing_nm()
         if spacing_nm is None:
+            return
+        grid_nm = self._selected_grid_nm()
+        if self.snap_grid_cb.GetValue() and grid_nm is None:
             return
         anchor = self._selected_anchor()
         ref_mode = self._selected_ref_mode()
@@ -614,6 +657,7 @@ class AlignDistributePanel(scrolledpanel.ScrolledPanel):
                 spacing_nm=spacing_nm,
                 anchor=anchor,
                 ref_mode=ref_mode,
+                grid_nm=grid_nm,
             ),
             f"KiCad Toolkit: {label}",
         )
@@ -621,6 +665,9 @@ class AlignDistributePanel(scrolledpanel.ScrolledPanel):
     def _run_both(self, axis: Axis) -> None:
         spacing_nm = self._selected_spacing_nm()
         if spacing_nm is None:
+            return
+        grid_nm = self._selected_grid_nm()
+        if self.snap_grid_cb.GetValue() and grid_nm is None:
             return
         anchor = self._selected_anchor()
         ref_mode = self._selected_ref_mode()
@@ -636,6 +683,7 @@ class AlignDistributePanel(scrolledpanel.ScrolledPanel):
                 spacing_nm=spacing_nm,
                 anchor=anchor,
                 ref_mode=ref_mode,
+                grid_nm=grid_nm,
             ),
             f"KiCad Toolkit: {label}",
         )

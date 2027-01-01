@@ -238,6 +238,8 @@ class KiCadToolkitFrame(wx.Frame):
         self.stats_panel.inset_y_input.SetValue(s.hole_inset_y)
         self.grid_panel.grid_input.SetValue(s.grid_size)
         self.grid_panel.unit_choice.SetSelection(max(0, min(2, s.grid_unit_idx)))
+        self.align_panel.snap_grid_input.SetValue(s.grid_size)
+        self.align_panel.snap_grid_cb.SetValue(s.align_snap_grid)
         self.by_sch_panel.scale_input.SetValue(s.sch_scale)
 
     def _collect_settings(self) -> ToolkitSettings:
@@ -261,6 +263,7 @@ class KiCadToolkitFrame(wx.Frame):
             hole_inset_y=self.stats_panel.inset_y_input.GetValue(),
             grid_size=self.grid_panel.grid_input.GetValue(),
             grid_unit_idx=self.grid_panel.unit_choice.GetSelection(),
+            align_snap_grid=self.align_panel.snap_grid_cb.GetValue(),
             sch_scale=self.by_sch_panel.scale_input.GetValue(),
         )
 
