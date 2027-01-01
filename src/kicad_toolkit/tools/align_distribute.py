@@ -10,11 +10,24 @@ Supports:
 
 from __future__ import annotations
 
+import math
 import re
 from collections.abc import Sequence
 from enum import Enum
 
 from ..core.models import Anchor, ItemSnapshot, ItemTransform, Vec2
+
+
+def _snap_nearest(value: int, grid_nm: int) -> int:
+    return round(value / grid_nm) * grid_nm
+
+
+def _ceil_grid(value: int, grid_nm: int) -> int:
+    return math.ceil(value / grid_nm) * grid_nm
+
+
+def _floor_grid(value: int, grid_nm: int) -> int:
+    return math.floor(value / grid_nm) * grid_nm
 
 
 class PairMode(str, Enum):
@@ -102,6 +115,7 @@ def compute_align(
     axis: Axis,
     anchor: Anchor = Anchor.CENTER,
     ref_mode: ReferenceMode = ReferenceMode.BBOX,
+    grid_nm: int | None = None,
 ) -> list[ItemTransform]:
     """Align items along `axis`.
 
@@ -117,6 +131,8 @@ def compute_align(
     # Horizontal alignment modifies Y; vertical alignment modifies X.
     move_axis = Axis.VERTICAL if axis is Axis.HORIZONTAL else Axis.HORIZONTAL
     target = _align_target(items, move_axis, anchor, ref_mode)
+    if grid_nm and grid_nm > 0:
+        target = _snap_nearest(target, grid_nm)
 
     transforms: list[ItemTransform] = []
     for item in items:
@@ -128,11 +144,16 @@ def compute_align(
         else:
             delta = target - round((start + end) / 2)
 
-        new_pos = (
-            Vec2(item.position.x + delta, item.position.y)
-            if move_axis is Axis.HORIZONTAL
-            else Vec2(item.position.x, item.position.y + delta)
-        )
+        if move_axis is Axis.HORIZONTAL:
+            nx = _snap_nearest(item.position.x + delta, grid_nm) if (grid_nm and grid_nm > 0) else (
+                item.position.x + delta
+            )
+            new_pos = Vec2(nx, item.position.y)
+        else:
+            ny = _snap_nearest(item.position.y + delta, grid_nm) if (grid_nm and grid_nm > 0) else (
+                item.position.y + delta
+            )
+            new_pos = Vec2(item.position.x, ny)
         transforms.append(
             ItemTransform(
                 item_id=item.item_id,
@@ -149,6 +170,7 @@ def compute_distribute(
     spacing_nm: int,
     anchor: Anchor = Anchor.CENTER,
     ref_mode: ReferenceMode = ReferenceMode.BBOX,
+    grid_nm: int | None = None,
 ) -> list[ItemTransform]:
     """Evenly space items along `axis`, preserving their current order.
 
@@ -156,6 +178,8 @@ def compute_distribute(
       consecutive bounding boxes.
     - In `ReferenceMode.ORIGIN`, `spacing_nm` is the **origin-to-origin pitch**
       between consecutive footprint origins.
+    - When `grid_nm` is provided (> 0), every origin lands exact-on-grid and
+      each step rounds **up** so every gap stays `>= spacing_nm` (no overlaps).
     """
     if len(items) < 2:
         return [
@@ -192,19 +216,44 @@ def compute_distribute(
         base = round(orig_env_center - total_span / 2.0)
 
     by_id: dict[str, ItemTransform] = {}
-    for item, (orig_start, _), rel_start in zip(ordered, spans, rel_starts, strict=True):
-        target_start = base + rel_start
-        delta = target_start - orig_start
-        new_pos = (
-            Vec2(item.position.x + delta, item.position.y)
-            if axis is Axis.HORIZONTAL
-            else Vec2(item.position.x, item.position.y + delta)
-        )
-        by_id[item.item_id] = ItemTransform(
-            item_id=item.item_id,
-            new_position=new_pos,
-            new_orientation_deg=item.orientation_deg,
-        )
+    if grid_nm and grid_nm > 0:
+        prev_end: int | None = None
+        for idx, (item, (orig_start, orig_end)) in enumerate(zip(ordered, spans, strict=True)):
+            orig_coord = item.position.x if axis is Axis.HORIZONTAL else item.position.y
+            offset_to_start = orig_start - orig_coord
+            offset_to_end = orig_end - orig_coord
+            if idx == 0:
+                target_start = base + rel_starts[0]
+                new_coord = _snap_nearest(target_start - offset_to_start, grid_nm)
+            else:
+                assert prev_end is not None
+                min_start = prev_end + spacing_nm
+                new_coord = _ceil_grid(min_start - offset_to_start, grid_nm)
+            prev_end = new_coord + offset_to_end
+            new_pos = (
+                Vec2(new_coord, item.position.y)
+                if axis is Axis.HORIZONTAL
+                else Vec2(item.position.x, new_coord)
+            )
+            by_id[item.item_id] = ItemTransform(
+                item_id=item.item_id,
+                new_position=new_pos,
+                new_orientation_deg=item.orientation_deg,
+            )
+    else:
+        for item, (orig_start, _), rel_start in zip(ordered, spans, rel_starts, strict=True):
+            target_start = base + rel_start
+            delta = target_start - orig_start
+            new_pos = (
+                Vec2(item.position.x + delta, item.position.y)
+                if axis is Axis.HORIZONTAL
+                else Vec2(item.position.x, item.position.y + delta)
+            )
+            by_id[item.item_id] = ItemTransform(
+                item_id=item.item_id,
+                new_position=new_pos,
+                new_orientation_deg=item.orientation_deg,
+            )
 
     # Return in the caller's original order.
     return [by_id[item.item_id] for item in items]
@@ -216,9 +265,10 @@ def compute_align_and_distribute(
     spacing_nm: int,
     anchor: Anchor = Anchor.CENTER,
     ref_mode: ReferenceMode = ReferenceMode.BBOX,
+    grid_nm: int | None = None,
 ) -> list[ItemTransform]:
     """Align items on the perpendicular axis AND evenly space them along `axis`."""
-    aligned = compute_align(items, axis=axis, anchor=anchor, ref_mode=ref_mode)
+    aligned = compute_align(items, axis=axis, anchor=anchor, ref_mode=ref_mode, grid_nm=grid_nm)
     # Apply aligned deltas to temporary snapshots before distributing along `axis`.
     shifted_snapshots: list[ItemSnapshot] = []
     for item, tr in zip(items, aligned, strict=True):
@@ -247,6 +297,7 @@ def compute_align_and_distribute(
         spacing_nm=spacing_nm,
         anchor=anchor,
         ref_mode=ref_mode,
+        grid_nm=grid_nm,
     )
 
 
@@ -260,6 +311,7 @@ def compute_pair_align(
     pair_side: PairSide = PairSide.AUTO,
     ref_mode: ReferenceMode = ReferenceMode.BBOX,
     gap_nm: int | None = None,
+    grid_nm: int | None = None,
 ) -> list[ItemTransform]:
     """Align pairs of components from `group_a` and `group_b`.
 
@@ -330,12 +382,41 @@ def compute_pair_align(
 
             gap_diff = target_b_start - b_start  # shift B by this to satisfy gap from A
             if pair_anchor is PairAnchor.GROUP_A:
-                d_gap_a, d_gap_b = 0, gap_diff
+                d_gap_a = 0
+                if grid_nm and grid_nm > 0:
+                    b_orig = b.position.x if gap_axis is Axis.HORIZONTAL else b.position.y
+                    target_b_orig = b_orig + gap_diff
+                    snapped_b = (
+                        _ceil_grid(target_b_orig, grid_nm)
+                        if b_after
+                        else _floor_grid(target_b_orig, grid_nm)
+                    )
+                    d_gap_b = snapped_b - b_orig
+                else:
+                    d_gap_b = gap_diff
             elif pair_anchor is PairAnchor.GROUP_B:
-                d_gap_a, d_gap_b = -gap_diff, 0
+                d_gap_b = 0
+                if grid_nm and grid_nm > 0:
+                    a_orig = a.position.x if gap_axis is Axis.HORIZONTAL else a.position.y
+                    target_a_orig = a_orig - gap_diff
+                    snapped_a = (
+                        _floor_grid(target_a_orig, grid_nm)
+                        if b_after
+                        else _ceil_grid(target_a_orig, grid_nm)
+                    )
+                    d_gap_a = snapped_a - a_orig
+                else:
+                    d_gap_a = -gap_diff
             else:
                 d_gap_b = round(gap_diff / 2)
                 d_gap_a = d_gap_b - gap_diff
+                if grid_nm and grid_nm > 0:
+                    d_gap_b = _ceil_grid(d_gap_b, grid_nm) if b_after else _floor_grid(
+                        d_gap_b, grid_nm
+                    )
+                    d_gap_a = _floor_grid(d_gap_a, grid_nm) if b_after else _ceil_grid(
+                        d_gap_a, grid_nm
+                    )
 
         if axis is Axis.HORIZONTAL:
             da = Vec2(d_gap_a, d_align_a)
@@ -385,6 +466,7 @@ def compute_pair_distribute(
     pair_anchor: PairAnchor = PairAnchor.GROUP_A,
     anchor: Anchor = Anchor.CENTER,
     ref_mode: ReferenceMode = ReferenceMode.BBOX,
+    grid_nm: int | None = None,
 ) -> list[ItemTransform]:
     """Space `(A_i, B_i)` pairs as rigid units along `axis`.
 
@@ -436,11 +518,25 @@ def compute_pair_distribute(
         base = round(orig_env_center - total_span / 2.0)
 
     transforms: list[ItemTransform] = []
-    for (a, b), (orig_start, _), rel_start in zip(pairs, spans, rel_starts, strict=True):
-        delta = (base + rel_start) - orig_start
-        shift = Vec2(delta, 0) if axis is Axis.HORIZONTAL else Vec2(0, delta)
-        transforms.append(ItemTransform(a.item_id, a.position + shift, a.orientation_deg))
-        transforms.append(ItemTransform(b.item_id, b.position + shift, b.orientation_deg))
+    if grid_nm and grid_nm > 0:
+        prev_pair_end: int | None = None
+        for idx, ((a, b), (orig_start, orig_end)) in enumerate(zip(pairs, spans, strict=True)):
+            if idx == 0:
+                delta = _snap_nearest((base + rel_starts[0]) - orig_start, grid_nm)
+            else:
+                assert prev_pair_end is not None
+                min_delta = (prev_pair_end + spacing_nm) - orig_start
+                delta = _ceil_grid(min_delta, grid_nm)
+            prev_pair_end = orig_end + delta
+            shift = Vec2(delta, 0) if axis is Axis.HORIZONTAL else Vec2(0, delta)
+            transforms.append(ItemTransform(a.item_id, a.position + shift, a.orientation_deg))
+            transforms.append(ItemTransform(b.item_id, b.position + shift, b.orientation_deg))
+    else:
+        for (a, b), (orig_start, _), rel_start in zip(pairs, spans, rel_starts, strict=True):
+            delta = (base + rel_start) - orig_start
+            shift = Vec2(delta, 0) if axis is Axis.HORIZONTAL else Vec2(0, delta)
+            transforms.append(ItemTransform(a.item_id, a.position + shift, a.orientation_deg))
+            transforms.append(ItemTransform(b.item_id, b.position + shift, b.orientation_deg))
 
     return transforms
 
@@ -490,6 +586,7 @@ def compute_pair_auto_layout(
     ref_mode: ReferenceMode = ReferenceMode.BBOX,
     pair_gap_nm: int | None = None,
     row_col_gap_nm: int = 0,
+    grid_nm: int | None = None,
 ) -> list[ItemTransform]:
     """One-click full layout for Group A and Group B:
 
@@ -508,8 +605,8 @@ def compute_pair_auto_layout(
     pair_axis = Axis.HORIZONTAL if axis is Axis.VERTICAL else Axis.VERTICAL
 
     # Stage 1: Align each group individually into a clean column/row.
-    tr_a = compute_align(group_a, axis=axis, anchor=anchor, ref_mode=ref_mode)
-    tr_b = compute_align(group_b, axis=axis, anchor=anchor, ref_mode=ref_mode)
+    tr_a = compute_align(group_a, axis=axis, anchor=anchor, ref_mode=ref_mode, grid_nm=grid_nm)
+    tr_b = compute_align(group_b, axis=axis, anchor=anchor, ref_mode=ref_mode, grid_nm=grid_nm)
     cur_a = _apply_transforms_to_snapshots(group_a, tr_a)
     cur_b = _apply_transforms_to_snapshots(group_b, tr_b)
 
@@ -523,6 +620,7 @@ def compute_pair_auto_layout(
         pair_side=pair_side,
         ref_mode=ref_mode,
         gap_nm=pair_gap_nm,
+        grid_nm=grid_nm,
     )
     cur_a = _apply_transforms_to_snapshots(cur_a, tr_pair)
     cur_b = _apply_transforms_to_snapshots(cur_b, tr_pair)
@@ -537,6 +635,7 @@ def compute_pair_auto_layout(
         pair_anchor=pair_anchor,
         anchor=anchor,
         ref_mode=ref_mode,
+        grid_nm=grid_nm,
     )
     cur_a = _apply_transforms_to_snapshots(cur_a, tr_space)
     cur_b = _apply_transforms_to_snapshots(cur_b, tr_space)
