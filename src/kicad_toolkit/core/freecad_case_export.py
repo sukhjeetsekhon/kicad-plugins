@@ -22,6 +22,7 @@ from ..tools.case_generator import (
     CaseParams,
     Standoff,
     generate_vent_holes,
+    screw_head_dims,
     thread_spec_for_hole,
 )
 from .mesh_export import find_freecad_cmd
@@ -81,6 +82,8 @@ def build_freecad_script(
         "corner_r": min(params.corner_radius_mm, outer_w * 0.2, outer_h * 0.2),
         "chamfer": min(params.chamfer_mm, params.floor_mm * 0.45, params.lid_thickness_mm * 0.45),
         "lid_style": params.lid_style.value,
+        "screw_head": params.screw_head_style.value,
+        "lid_screws_on_snap": params.lid_screw_holes_on_snap,
         "snap_lip_h": params.snap_lip_height_mm,
         "snap_lip_clr": params.snap_lip_clearance_mm,
         "snap_bead_d": params.snap_bead_depth_mm,
@@ -94,6 +97,8 @@ def build_freecad_script(
                 "major": thread_spec_for_hole(s.hole_dia_mm)[1],
                 "pitch": thread_spec_for_hole(s.hole_dia_mm)[2],
                 "pilot": thread_spec_for_hole(s.hole_dia_mm)[3],
+                "head_d": screw_head_dims(s.hole_dia_mm)[0],
+                "head_depth": screw_head_dims(s.hole_dia_mm)[1],
             }
             for s in standoffs
             if s.enabled
@@ -275,10 +280,25 @@ if S["lid_style"] == "snap_fit":
             lid = lid.fuse(Part.makeBox(tab_x, bead + 0.1, 0.7, App.Vector(-tab_x / 2.0, y0, bz)))
         for x0 in (-lw / 2.0 - bead, lw / 2.0 - 0.05):
             lid = lid.fuse(Part.makeBox(bead + 0.1, tab_y, 0.7, App.Vector(x0, -tab_y / 2.0, bz)))
-elif S["lid_style"] == "screw_together":
+want_lid_screws = S["lid_style"] == "screw_together" or S["lid_screws_on_snap"]
+if want_lid_screws:
     for st in S["standoffs"]:
-        hole = Part.makeCylinder(st["id"] / 2.0, lid_t + 2.0, App.Vector(st["x"], st["y"], -1.0))
+        uy = -st["y"]  # aligned with base standoff when lid is flipped onto tray
+        hole = Part.makeCylinder(st["id"] / 2.0, lid_t + 2.0, App.Vector(st["x"], uy, -1.0))
         lid = lid.cut(hole)
+        hstyle = S["screw_head"]
+        hd = st["head_d"]
+        hdepth = min(st["head_depth"], max(0.6, lid_t - 0.35))
+        if hstyle == "countersunk":
+            cone = Part.makeCone(
+                hd / 2.0, st["id"] / 2.0, hdepth, App.Vector(st["x"], uy, -0.05)
+            )
+            lid = lid.cut(cone)
+        elif hstyle == "counterbored":
+            cbore = Part.makeCylinder(
+                hd / 2.0, hdepth + 0.05, App.Vector(st["x"], uy, -0.05)
+            )
+            lid = lid.cut(cbore)
 
 for hx0, hy0, hx1, hy1 in S["top_holes"]:
     if hx1 - hx0 > 0.2 and hy1 - hy0 > 0.2:

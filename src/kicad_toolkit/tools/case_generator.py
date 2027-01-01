@@ -27,6 +27,14 @@ class LidStyle(str, Enum):
     SCREW_TOGETHER = "screw_together"
 
 
+class ScrewHeadStyle(str, Enum):
+    """Flush recess profile for lid screw holes."""
+
+    NONE = "none"
+    COUNTERSUNK = "countersunk"
+    COUNTERBORED = "counterbored"
+
+
 class VentPattern(str, Enum):
     """Ventilation pattern cut into the top lid."""
 
@@ -72,6 +80,8 @@ class CaseParams:
     standoff_height_mm: float = 4.0
     inner_height_mm: float = 10.0
     lid_style: LidStyle = LidStyle.SNAP_FIT
+    screw_head_style: ScrewHeadStyle = ScrewHeadStyle.COUNTERSUNK
+    lid_screw_holes_on_snap: bool = False
     vent_pattern: VentPattern = VentPattern.SLOTS
     side_vents: bool = False
     vent_x_mm: float = 0.0
@@ -139,6 +149,17 @@ def thread_spec_for_hole(hole_dia_mm: float) -> tuple[str, float, float, float]:
     if hole_dia_mm <= 3.6:
         return "M3", 3.0, 0.5, 2.55
     return "M4", 4.0, 0.7, 3.35
+
+
+def screw_head_dims(hole_dia_mm: float) -> tuple[float, float]:
+    """Return `(head_dia_mm, recess_depth_mm)` for flush lid screw heads."""
+    if hole_dia_mm <= 2.3:
+        return 4.2, 1.3
+    if hole_dia_mm <= 2.8:
+        return 5.2, 1.5
+    if hole_dia_mm <= 3.6:
+        return 6.2, 1.65
+    return 8.2, 2.0
 
 
 def extract_footprint_outlines(
@@ -681,11 +702,14 @@ def build_case_meshes(
                     c.y_mm + c.height_mm / 2.0,
                 )
             )
-    if params.lid_style is LidStyle.SCREW_TOGETHER:
+    want_lid_screws = (
+        params.lid_style is LidStyle.SCREW_TOGETHER or params.lid_screw_holes_on_snap
+    )
+    if want_lid_screws:
         for st in standoffs:
             if st.enabled:
                 r = st.hole_dia_mm / 2.0
-                top_holes.append((st.x_mm - r, st.y_mm - r, st.x_mm + r, st.y_mm + r))
+                top_holes.append((st.x_mm - r, -st.y_mm - r, st.x_mm + r, -st.y_mm + r))
 
     vent_holes = generate_vent_holes(
         params.vent_pattern,

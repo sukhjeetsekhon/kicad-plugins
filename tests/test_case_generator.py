@@ -139,6 +139,7 @@ def test_freecad_script_includes_fillets_chamfers_and_snap_fit(tmp_path: Path) -
     assert "snap_fit" in script
     assert "cut_internal_thread" in script
     assert "makeHelix" in script
+    assert "makeCone" in script
     assert "pcb_case_assembly.step" in script
 
 

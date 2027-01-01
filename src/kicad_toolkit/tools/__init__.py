@@ -28,6 +28,7 @@ from .case_generator import (
     CutoutKind,
     FootprintOutline,
     LidStyle,
+    ScrewHeadStyle,
     Standoff,
     VentPattern,
     auto_detect_case_features,
@@ -35,6 +36,7 @@ from .case_generator import (
     extract_footprint_outlines,
     generate_openscad_script,
     generate_vent_holes,
+    screw_head_dims,
     thread_spec_for_hole,
 )
 from .circular_place import RadialRotateMode, compute_circular_placement
@@ -136,6 +138,7 @@ __all__ = [
     "RadialRotateMode",
     "ReferenceMode",
     "SchematicSymbolPos",
+    "ScrewHeadStyle",
     "SeqOrder",
     "SeqSide",
     "Standoff",
@@ -191,6 +194,7 @@ __all__ = [
     "rank_swap_candidates",
     "resolve_kicad_model_path",
     "resolve_layers",
+    "screw_head_dims",
     "seq_label_group_name",
     "strip_net_prefix",
     "thread_spec_for_hole",

@@ -17,6 +17,7 @@ from ..tools.case_generator import (
     CutoutKind,
     FootprintOutline,
     LidStyle,
+    ScrewHeadStyle,
     Standoff,
     VentPattern,
     auto_detect_case_features,
@@ -308,6 +309,23 @@ class CasePanel(scrolledpanel.ScrolledPanel):
         opt_row.Add(self.lid_choice, 1, wx.RIGHT, 6)
         opt_row.Add(self.vent_choice, 1)
         opt_box.Add(opt_row, 0, wx.EXPAND | wx.ALL, 6)
+        screw_row = wx.BoxSizer(wx.HORIZONTAL)
+        screw_row.Add(
+            wx.StaticText(self, label="Screw head:"),
+            0,
+            wx.ALIGN_CENTER_VERTICAL | wx.RIGHT,
+            6,
+        )
+        self.screw_head_choice = wx.Choice(
+            self, choices=["Countersunk (flush)", "Counterbored (recess)", "None (plain)"]
+        )
+        self.screw_head_choice.SetSelection(0)
+        self.screw_head_choice.Bind(wx.EVT_CHOICE, lambda _e: self._refresh_preview())
+        screw_row.Add(self.screw_head_choice, 1, wx.RIGHT, 8)
+        self.snap_screws_cb = wx.CheckBox(self, label="Screws on snap-fit")
+        self.snap_screws_cb.Bind(wx.EVT_CHECKBOX, lambda _e: self._refresh_preview())
+        screw_row.Add(self.snap_screws_cb, 0, wx.ALIGN_CENTER_VERTICAL)
+        opt_box.Add(screw_row, 0, wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM, 6)
         self.side_vents_cb = wx.CheckBox(self, label="Add side ventilation slots")
         self.side_vents_cb.Bind(wx.EVT_CHECKBOX, lambda _e: self._refresh_preview())
         opt_box.Add(self.side_vents_cb, 0, wx.LEFT | wx.RIGHT | wx.BOTTOM, 6)
@@ -389,6 +407,11 @@ class CasePanel(scrolledpanel.ScrolledPanel):
             2: VentPattern.HEX_GRID,
             3: VentPattern.NONE,
         }
+        screw_map = {
+            0: ScrewHeadStyle.COUNTERSUNK,
+            1: ScrewHeadStyle.COUNTERBORED,
+            2: ScrewHeadStyle.NONE,
+        }
         return CaseParams(
             board_w_mm=max(10.0, _f(self.bw_in, 50.0)),
             board_h_mm=max(10.0, _f(self.bh_in, 40.0)),
@@ -399,6 +422,10 @@ class CasePanel(scrolledpanel.ScrolledPanel):
             standoff_height_mm=_f(self.standoff_in, 4.0),
             inner_height_mm=max(3.0, _f(self.inner_h_in, 10.0)),
             lid_style=lid_map.get(self.lid_choice.GetSelection(), LidStyle.SNAP_FIT),
+            screw_head_style=screw_map.get(
+                self.screw_head_choice.GetSelection(), ScrewHeadStyle.COUNTERSUNK
+            ),
+            lid_screw_holes_on_snap=self.snap_screws_cb.GetValue(),
             vent_pattern=vent_map.get(self.vent_choice.GetSelection(), VentPattern.SLOTS),
             side_vents=self.side_vents_cb.GetValue(),
             vent_x_mm=self._signed_float(self.vent_x_in, 0.0),

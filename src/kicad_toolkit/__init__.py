@@ -1,3 +1,3 @@
 """KiCad Toolkit — extensible floating multi-tool palette for KiCad."""
 
-__version__ = "0.25.1"
+__version__ = "0.25.2"
