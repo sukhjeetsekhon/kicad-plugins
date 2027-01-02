@@ -180,7 +180,23 @@ class _CasePreviewCanvas(wx.Panel):
             zone_w=p.vent_w_mm,
             zone_h=p.vent_h_mm,
         ):
-            dc.DrawRectangle(*_rect(vx0, vy0, vx1, vy1))
+            rx, ry, rw, rh = _rect(vx0, vy0, vx1, vy1)
+            if p.vent_pattern is VentPattern.ROUND_GRID:
+                dc.DrawCircle(rx + rw // 2, ry + rh // 2, max(2, min(rw, rh) // 2))
+            elif p.vent_pattern is VentPattern.HEX_GRID:
+                import math
+                rcx, rcy = rx + rw / 2.0, ry + rh / 2.0
+                rad = max(2.0, min(rw, rh) / 2.0)
+                pts = [
+                    wx.Point(
+                        int(round(rcx + rad * math.cos(math.radians(60 * k)))),
+                        int(round(rcy + rad * math.sin(math.radians(60 * k)))),
+                    )
+                    for k in range(6)
+                ]
+                dc.DrawPolygon(pts)
+            else:
+                dc.DrawRectangle(rx, ry, rw, rh)
 
         # Cutouts
         for c in self._cutouts:
@@ -530,10 +546,13 @@ class CasePanel(scrolledpanel.ScrolledPanel):
 
         params = self._read_params()
         written: list[str] = []
-        used_freecad_stl = False
+        used_freecad_mesh = False
 
         if self.use_freecad_cb.GetValue() and (
-            self.fmt_step.GetValue() or self.fmt_stl.GetValue()
+            self.fmt_step.GetValue()
+            or self.fmt_stl.GetValue()
+            or self.fmt_3mf.GetValue()
+            or self.fmt_obj.GetValue()
         ):
             self._set_status("Generating filleted B-Rep case via FreeCAD...")
             try:
@@ -544,9 +563,11 @@ class CasePanel(scrolledpanel.ScrolledPanel):
                     out_dir,
                     export_step=self.fmt_step.GetValue(),
                     export_stl=self.fmt_stl.GetValue(),
+                    export_3mf_file=self.fmt_3mf.GetValue(),
+                    export_obj_file=self.fmt_obj.GetValue(),
                 )
                 written.extend(fc_files)
-                used_freecad_stl = self.fmt_stl.GetValue()
+                used_freecad_mesh = True
             except Exception as exc:
                 wx.MessageBox(
                     f"FreeCAD export failed; falling back to built-in mesh.\n\n{exc}",
@@ -555,18 +576,20 @@ class CasePanel(scrolledpanel.ScrolledPanel):
                     parent=self,
                 )
 
-        bottom_part, lid_part = build_case_meshes(params, self._standoffs, self._cutouts)
-
-        if self.fmt_3mf.GetValue():
-            p = export_3mf(out_dir / "pcb_case_assembly.3mf", [bottom_part, lid_part])
-            written.append(p.name)
-        if self.fmt_stl.GetValue() and not used_freecad_stl:
-            p1 = export_binary_stl(out_dir / "pcb_case_bottom.stl", bottom_part[1], bottom_part[2])
-            p2 = export_binary_stl(out_dir / "pcb_case_lid.stl", lid_part[1], lid_part[2])
-            written.extend((p1.name, p2.name))
-        if self.fmt_obj.GetValue():
-            p = export_obj(out_dir / "pcb_case_assembly.obj", [bottom_part, lid_part])
-            written.append(p.name)
+        if not used_freecad_mesh:
+            bottom_part, lid_part = build_case_meshes(params, self._standoffs, self._cutouts)
+            if self.fmt_3mf.GetValue():
+                p = export_3mf(out_dir / "pcb_case_assembly.3mf", [bottom_part, lid_part])
+                written.append(p.name)
+            if self.fmt_stl.GetValue():
+                p1 = export_binary_stl(
+                    out_dir / "pcb_case_bottom.stl", bottom_part[1], bottom_part[2]
+                )
+                p2 = export_binary_stl(out_dir / "pcb_case_lid.stl", lid_part[1], lid_part[2])
+                written.extend((p1.name, p2.name))
+            if self.fmt_obj.GetValue():
+                p = export_obj(out_dir / "pcb_case_assembly.obj", [bottom_part, lid_part])
+                written.append(p.name)
         if self.fmt_scad.GetValue():
             scad_path = out_dir / "pcb_case.scad"
             scad_path.write_text(

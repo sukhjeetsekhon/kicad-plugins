@@ -25,7 +25,7 @@ from ..tools.case_generator import (
     screw_head_dims,
     thread_spec_for_hole,
 )
-from .mesh_export import find_freecad_cmd
+from .mesh_export import MeshPart, export_3mf, export_obj, find_freecad_cmd
 
 
 def build_freecad_script(
@@ -35,6 +35,7 @@ def build_freecad_script(
     out_dir: Path,
     export_step: bool = True,
     export_stl: bool = True,
+    export_mesh_json: bool = False,
 ) -> str:
     """Build a self-contained FreeCAD `Part` Python script for headless execution."""
     inner_w = params.board_w_mm + 2.0 * params.clearance_mm
@@ -114,10 +115,13 @@ def build_freecad_script(
             for c in cutouts
             if c.enabled and c.side in ("front", "back", "left", "right")
         ],
-        "top_holes": [*top_holes, *vent_holes],
+        "top_holes": top_holes,
+        "vent_holes": vent_holes,
+        "vent_pattern": params.vent_pattern.value,
         "out_dir": str(out_dir),
         "export_step": export_step,
         "export_stl": export_stl,
+        "export_mesh_json": export_mesh_json,
     }
     spec_json = json.dumps(spec)
 
@@ -304,6 +308,33 @@ for hx0, hy0, hx1, hy1 in S["top_holes"]:
     if hx1 - hx0 > 0.2 and hy1 - hy0 > 0.2:
         lid = lid.cut(Part.makeBox(hx1 - hx0, hy1 - hy0, lid_t + 2.0, App.Vector(hx0, hy0, -1.0)))
 
+# True-shape ventilation openings (round cylinders, regular hexagons, or slots)
+vpat = S["vent_pattern"]
+for hx0, hy0, hx1, hy1 in S["vent_holes"]:
+    w, h = hx1 - hx0, hy1 - hy0
+    cx, cy = (hx0 + hx1) / 2.0, (hy0 + hy1) / 2.0
+    if w <= 0.2 or h <= 0.2:
+        continue
+    if vpat == "round_grid":
+        r = min(w, h) / 2.0
+        lid = lid.cut(Part.makeCylinder(r, lid_t + 2.0, App.Vector(cx, cy, -1.0)))
+    elif vpat == "hex_grid":
+        import math
+        r = min(w, h) / 2.0
+        pts = [
+            App.Vector(
+                cx + r * math.cos(math.radians(60 * k)),
+                cy + r * math.sin(math.radians(60 * k)),
+                -1.0,
+            )
+            for k in range(6)
+        ]
+        pts.append(pts[0])
+        face = Part.Face(Part.makePolygon(pts))
+        lid = lid.cut(face.extrude(App.Vector(0, 0, lid_t + 2.0)))
+    else:
+        lid = lid.cut(Part.makeBox(w, h, lid_t + 2.0, App.Vector(hx0, hy0, -1.0)))
+
 out_dir = S["out_dir"]
 os.makedirs(out_dir, exist_ok=True)
 if S["export_step"]:
@@ -315,12 +346,22 @@ if S["export_step"]:
     Part.makeCompound([tray, lid_placed]).exportStep(
         os.path.join(out_dir, "pcb_case_assembly.step")
     )
-if S["export_stl"]:
+if S["export_stl"] or S["export_mesh_json"]:
     import MeshPart
-    m_tray = MeshPart.meshFromShape(Shape=tray, LinearDeflection=0.08, AngularDeflection=0.3)
-    m_tray.write(os.path.join(out_dir, "pcb_case_bottom.stl"))
-    m_lid = MeshPart.meshFromShape(Shape=lid, LinearDeflection=0.08, AngularDeflection=0.3)
-    m_lid.write(os.path.join(out_dir, "pcb_case_lid.stl"))
+    m_tray = MeshPart.meshFromShape(Shape=tray, LinearDeflection=0.05, AngularDeflection=0.25)
+    m_lid = MeshPart.meshFromShape(Shape=lid, LinearDeflection=0.05, AngularDeflection=0.25)
+    if S["export_stl"]:
+        m_tray.write(os.path.join(out_dir, "pcb_case_bottom.stl"))
+        m_lid.write(os.path.join(out_dir, "pcb_case_lid.stl"))
+    if S["export_mesh_json"]:
+        def _dump_mesh(m):
+            pts, facets = m.Topology
+            return {{
+                "verts": [[round(p.x, 4), round(p.y, 4), round(p.z, 4)] for p in pts],
+                "tris": [list(f) for f in facets],
+            }}
+        with open(os.path.join(out_dir, "_fc_meshes.json"), "w", encoding="utf-8") as fh:
+            json.dump({{"bottom": _dump_mesh(m_tray), "lid": _dump_mesh(m_lid)}}, fh)
 print("FREECAD_CASE_OK")
 '''
 
@@ -333,16 +374,25 @@ def export_case_via_freecad(
     *,
     export_step: bool = True,
     export_stl: bool = True,
+    export_3mf_file: bool = False,
+    export_obj_file: bool = False,
     timeout: float = 90.0,
 ) -> list[str]:
-    """Run headless FreeCAD to export filleted B-Rep `.step` (and optional `.stl`) files."""
+    """Run headless FreeCAD to export filleted B-Rep `.step`, `.stl`, `.3mf`, and `.obj` files."""
     fc_cmd = find_freecad_cmd()
     if fc_cmd is None:
         raise RuntimeError("FreeCAD (freecadcmd) not found on this machine.")
 
+    want_mesh_json = export_3mf_file or export_obj_file
     out_dir.mkdir(parents=True, exist_ok=True)
     script = build_freecad_script(
-        params, standoffs, cutouts, out_dir, export_step=export_step, export_stl=export_stl
+        params,
+        standoffs,
+        cutouts,
+        out_dir,
+        export_step=export_step,
+        export_stl=export_stl,
+        export_mesh_json=want_mesh_json,
     )
     with tempfile.NamedTemporaryFile("w", suffix=".py", delete=False, encoding="utf-8") as tmp:
         tmp.write(script)
@@ -373,4 +423,25 @@ def export_case_via_freecad(
         for name in ("pcb_case_bottom.stl", "pcb_case_lid.stl"):
             if (out_dir / name).exists():
                 written.append(name)
+
+    mesh_json = out_dir / "_fc_meshes.json"
+    if want_mesh_json and mesh_json.exists():
+        try:
+            data = json.loads(mesh_json.read_text(encoding="utf-8"))
+            b_verts = [tuple(v) for v in data["bottom"]["verts"]]
+            b_tris = [tuple(t) for t in data["bottom"]["tris"]]
+            l_verts = [tuple(v) for v in data["lid"]["verts"]]
+            l_tris = [tuple(t) for t in data["lid"]["tris"]]
+            parts: list[MeshPart] = [
+                ("case_bottom", b_verts, b_tris, (52, 73, 94)),
+                ("case_lid", l_verts, l_tris, (148, 163, 184)),
+            ]
+            if export_3mf_file:
+                p = export_3mf(out_dir / "pcb_case_assembly.3mf", parts)
+                written.append(p.name)
+            if export_obj_file:
+                p = export_obj(out_dir / "pcb_case_assembly.obj", parts)
+                written.append(p.name)
+        finally:
+            mesh_json.unlink(missing_ok=True)
     return written
